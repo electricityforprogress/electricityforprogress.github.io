@@ -10,13 +10,15 @@
     0x05: "Rock",
     0x07: "Bug",
     0x08: "Ghost",
+    0x09: "Steel",
     0x14: "Fire",
     0x15: "Water",
     0x16: "Grass",
     0x17: "Electric",
     0x18: "Psychic",
     0x19: "Ice",
-    0x1A: "Dragon"
+    0x1A: "Dragon",
+    0x1B: "Dark"
   };
 
   const MOVES_LIST = [
@@ -43,6 +45,8 @@
     { id: 0x8E, name: "Lovely Kiss", pp: 10, type: 0x00 },
     { id: 0x90, name: "Transform", pp: 10, type: 0x00 },
     { id: 0x96, name: "Splash", pp: 40, type: 0x00 },
+    { id: 0x2E, name: "Roar", pp: 20, type: 0x00 },
+    { id: 0x12, name: "Whirlwind", pp: 20, type: 0x00 },
     { id: 0x59, name: "Earthquake", pp: 10, type: 0x04 },
     { id: 0x5B, name: "Dig", pp: 10, type: 0x04 },
     { id: 0x9D, name: "Rock Slide", pp: 10, type: 0x05 },
@@ -62,12 +66,14 @@
     { id: 0x4F, name: "Sleep Powder", pp: 15, type: 0x16 },
     { id: 0x5F, name: "Hypnosis", pp: 20, type: 0x18 },
     { id: 0x73, name: "Reflect", pp: 20, type: 0x18 },
+    { id: 0x71, name: "Light Screen", pp: 30, type: 0x18 },
     { id: 0x61, name: "Agility", pp: 30, type: 0x18 },
     { id: 0x9C, name: "Rest", pp: 10, type: 0x18 },
     { id: 0x41, name: "Drill Peck", pp: 20, type: 0x02 },
     { id: 0x13, name: "Fly", pp: 15, type: 0x02 },
     { id: 0x8F, name: "Sky Attack", pp: 5, type: 0x02 },
     { id: 0x42, name: "Submission", pp: 25, type: 0x01 },
+    { id: 0x44, name: "Counter", pp: 20, type: 0x01 },
     { id: 0x45, name: "Seismic Toss", pp: 20, type: 0x01 },
     { id: 0x88, name: "High Jump Kick", pp: 20, type: 0x01 },
     { id: 0x7C, name: "Sludge", pp: 20, type: 0x03 },
@@ -75,7 +81,53 @@
     { id: 0x2A, name: "Pin Missile", pp: 20, type: 0x07 },
     { id: 0x8D, name: "Leech Life", pp: 15, type: 0x07 },
     { id: 0x65, name: "Night Shade", pp: 15, type: 0x08 },
-    { id: 0x52, name: "Dragon Rage", pp: 10, type: 0x1A }
+    { id: 0x52, name: "Dragon Rage", pp: 10, type: 0x1A },
+    { id: 0xA6, name: "Sketch", pp: 1, type: 0x00, gen: 2 },
+    { id: 0xAC, name: "Flame Wheel", pp: 25, type: 0x14, gen: 2 },
+    { id: 0xAE, name: "Curse", pp: 10, type: 0x08, gen: 2 },
+    { id: 0xB1, name: "Aeroblast", pp: 5, type: 0x02, gen: 2 },
+    { id: 0xB3, name: "Reversal", pp: 15, type: 0x01, gen: 2 },
+    { id: 0xB6, name: "Protect", pp: 10, type: 0x00, gen: 2 },
+    { id: 0xB7, name: "Mach Punch", pp: 30, type: 0x01, gen: 2 },
+    { id: 0xBB, name: "Belly Drum", pp: 10, type: 0x00, gen: 2 },
+    { id: 0xBC, name: "Sludge Bomb", pp: 10, type: 0x03, gen: 2 },
+    { id: 0xBF, name: "Spikes", pp: 20, type: 0x04, gen: 2 },
+    { id: 0xC0, name: "Zap Cannon", pp: 5, type: 0x17, gen: 2 },
+    { id: 0xC3, name: "Perish Song", pp: 5, type: 0x00, gen: 2 },
+    { id: 0xC4, name: "Icy Wind", pp: 15, type: 0x19, gen: 2 },
+    { id: 0xC5, name: "Detect", pp: 5, type: 0x01, gen: 2 },
+    { id: 0xC8, name: "Outrage", pp: 15, type: 0x1A, gen: 2 },
+    { id: 0xCA, name: "Giga Drain", pp: 5, type: 0x16, gen: 2 },
+    { id: 0xCC, name: "Charm", pp: 20, type: 0x00, gen: 2 },
+    { id: 0xCD, name: "Rollout", pp: 20, type: 0x05, gen: 2 },
+    { id: 0xCE, name: "False Swipe", pp: 40, type: 0x00, gen: 2 },
+    { id: 0xD0, name: "Milk Drink", pp: 10, type: 0x00, gen: 2 },
+    { id: 0xD1, name: "Spark", pp: 20, type: 0x17, gen: 2 },
+    { id: 0xD3, name: "Steel Wing", pp: 25, type: 0x09, gen: 2 },
+    { id: 0xD6, name: "Sleep Talk", pp: 10, type: 0x00, gen: 2 },
+    { id: 0xD7, name: "Heal Bell", pp: 5, type: 0x00, gen: 2 },
+    { id: 0xD8, name: "Return", pp: 20, type: 0x00, gen: 2 },
+    { id: 0xDD, name: "Sacred Fire", pp: 5, type: 0x14, gen: 2 },
+    { id: 0xDF, name: "Dynamic Punch", pp: 5, type: 0x01, gen: 2 },
+    { id: 0xE0, name: "Megahorn", pp: 10, type: 0x07, gen: 2 },
+    { id: 0xE1, name: "Dragon Breath", pp: 20, type: 0x1A, gen: 2 },
+    { id: 0xE2, name: "Baton Pass", pp: 40, type: 0x00, gen: 2 },
+    { id: 0xE3, name: "Encore", pp: 5, type: 0x00, gen: 2 },
+    { id: 0xE5, name: "Rapid Spin", pp: 40, type: 0x00, gen: 2 },
+    { id: 0xE7, name: "Iron Tail", pp: 15, type: 0x09, gen: 2 },
+    { id: 0xEA, name: "Morning Sun", pp: 5, type: 0x00, gen: 2 },
+    { id: 0xEB, name: "Synthesis", pp: 5, type: 0x16, gen: 2 },
+    { id: 0xEC, name: "Moonlight", pp: 5, type: 0x00, gen: 2 },
+    { id: 0xED, name: "Hidden Power", pp: 15, type: 0x00, gen: 2 },
+    { id: 0xEE, name: "Cross Chop", pp: 5, type: 0x01, gen: 2 },
+    { id: 0xF0, name: "Rain Dance", pp: 5, type: 0x15, gen: 2 },
+    { id: 0xF1, name: "Sunny Day", pp: 5, type: 0x14, gen: 2 },
+    { id: 0xF2, name: "Crunch", pp: 15, type: 0x1B, gen: 2 },
+    { id: 0xF3, name: "Mirror Coat", pp: 20, type: 0x18, gen: 2 },
+    { id: 0xF5, name: "Extreme Speed", pp: 5, type: 0x00, gen: 2 },
+    { id: 0xF6, name: "Ancient Power", pp: 5, type: 0x05, gen: 2 },
+    { id: 0xF7, name: "Shadow Ball", pp: 15, type: 0x08, gen: 2 },
+    { id: 0xFA, name: "Whirlpool", pp: 15, type: 0x15, gen: 2 }
   ];
 
   const RAW_151 = [
@@ -177,7 +229,7 @@
     [96, "Drowzee", 0x30, 0x18, 0x18, "mediumFast", 60, 48, 45, 42, 90, [0x5F, 0x5E, 0x56, 0x45], "Puts enemies to sleep then eats their dreams. Occasionally gets sick from eating bad dreams."],
     [97, "Hypno", 0x81, 0x18, 0x18, "mediumFast", 85, 73, 70, 67, 115, [0x5F, 0x5E, 0x56, 0x45], "When it locks eyes with an enemy, it will use a mix of PSI moves such as Hypnosis and Confusion."],
     [98, "Krabby", 0x4E, 0x15, 0x15, "mediumFast", 30, 105, 90, 50, 25, [0x98, 0x22, 0x3A, 0x0E], "Its pincers are not only powerful weapons, they are used for balance when walking sideways."],
-    [99, "Kingler", 0x8A, 0x15, 0x15, "mediumFast", 55, 130, 115, 75, 50, [0x98, 0x22, 0x3F, 0x0E], "The large pincer has 10000 hp of crushing power. However, its huge size makes it unwieldy to use."],
+    [99, "Kingler", 0x8A, 0x15, 0x15, "mediumFast", 55, 130, 115, 75, 50, [0x98, 0x22, 0x3F, 0x0E], "The large pincer has 10000 hp of crushing power. However, its huge size makes it unwldy to use."],
     [100, "Voltorb", 0x06, 0x17, 0x17, "mediumFast", 40, 30, 50, 100, 55, [0x55, 0x56, 0x99, 0x81], "Usually found in power plants. Easily mistaken for a Poké Ball, they have zapped many people."],
     [101, "Electrode", 0x8D, 0x17, 0x17, "mediumFast", 60, 50, 70, 140, 80, [0x55, 0x56, 0x99, 0x3F], "It stores electric energy under very high pressure. It often explodes with little or no provocation."],
     [102, "Exeggcute", 0x0C, 0x16, 0x18, "slow", 60, 40, 80, 40, 60, [0x4F, 0x5E, 0x99, 0x48], "Often mistaken for eggs. When disturbed, they quickly gather and attack in swarms."],
@@ -232,7 +284,132 @@
     [151, "Mew", 0x15, 0x18, 0x18, "mediumSlow", 100, 100, 100, 100, 100, [0x0E, 0x59, 0x22, 0x87], "So rare that it is still said to be a mirage by many experts. Only a few people have seen it worldwide."]
   ];
 
-  const SPECIES_LIST = RAW_151.map(function (row) {
+  const KANTO_GEN2_SPLIT = {
+    4: [60, 50], 5: [80, 65], 6: [109, 85], 7: [50, 64], 8: [65, 80], 9: [85, 105],
+    12: [80, 80], 15: [45, 80], 19: [25, 35], 20: [50, 70], 24: [65, 79], 25: [50, 40],
+    26: [90, 80], 31: [75, 85], 34: [85, 75], 35: [60, 65], 36: [85, 90], 37: [50, 65],
+    38: [81, 100], 39: [45, 25], 40: [75, 50], 41: [30, 40], 42: [65, 75], 43: [75, 65],
+    44: [85, 75], 45: [100, 90], 46: [45, 55], 47: [60, 80], 48: [40, 55], 49: [90, 75],
+    50: [35, 45], 51: [50, 70], 54: [65, 50], 55: [95, 80], 56: [35, 45], 57: [60, 70],
+    58: [70, 50], 59: [100, 80], 62: [70, 90], 63: [105, 55], 64: [120, 70], 65: [135, 85],
+    67: [50, 60], 68: [65, 85], 69: [70, 30], 70: [85, 45], 71: [100, 60], 72: [50, 100],
+    73: [80, 120], 76: [55, 65], 78: [80, 80], 81: [95, 55], 82: [120, 70], 83: [58, 62],
+    86: [45, 70], 87: [70, 95], 88: [40, 50], 89: [65, 100], 91: [85, 45], 92: [100, 35],
+    93: [115, 55], 94: [130, 75], 95: [30, 45], 96: [43, 90], 97: [73, 115], 103: [125, 65],
+    104: [40, 50], 105: [50, 80], 106: [35, 110], 107: [35, 110], 108: [60, 75], 109: [60, 45],
+    110: [85, 70], 113: [35, 105], 114: [100, 40], 115: [40, 80], 116: [70, 25], 117: [95, 45],
+    118: [35, 50], 119: [65, 80], 120: [70, 55], 121: [100, 85], 122: [100, 120], 123: [55, 80],
+    124: [115, 95], 125: [95, 85], 126: [100, 85], 127: [55, 70], 128: [40, 70], 129: [15, 20],
+    130: [60, 100], 131: [85, 95], 133: [45, 65], 134: [110, 95], 135: [110, 95], 136: [95, 110],
+    137: [85, 75], 138: [90, 55], 139: [115, 70], 140: [55, 45], 141: [65, 70], 142: [60, 75],
+    143: [65, 110], 144: [95, 125], 145: [125, 90], 146: [125, 85], 150: [154, 90]
+  };
+
+  const RAW_JOHTO_100 = [
+    [152, "Chikorita", 0x16, 0x16, "mediumSlow", 45, 49, 65, 45, 49, 65, [0x4B, 0x22, 0xEB, 0x73], "A sweet aroma gently wafts from the leaf on its head. It is docile and loves to soak up sunrays."],
+    [153, "Bayleef", 0x16, 0x16, "mediumSlow", 60, 62, 80, 60, 63, 80, [0x4B, 0x22, 0xEB, 0x71], "The scent of spices comes from around its neck. Somehow, sniffing it makes you want to fight."],
+    [154, "Meganium", 0x16, 0x16, "mediumSlow", 80, 82, 100, 80, 83, 100, [0x4B, 0x59, 0xEB, 0x73], "The aroma that rises from its petals contains a substance that calms aggressive feelings."],
+    [155, "Cyndaquil", 0x14, 0x14, "mediumSlow", 39, 52, 43, 65, 60, 50, [0x35, 0xAC, 0x62, 0x5B], "It is timid, and always curls itself up in a ball. If attacked, it flares up its back for protection."],
+    [156, "Quilava", 0x14, 0x14, "mediumSlow", 58, 64, 58, 80, 80, 65, [0x35, 0xAC, 0x5B, 0x81], "Be careful if it turns its back during battle. It means that it will attack with the fire on its back."],
+    [157, "Typhlosion", 0x14, 0x14, "mediumSlow", 78, 84, 78, 100, 109, 85, [0x7E, 0x09, 0x59, 0xF1], "If its rage peaks, it becomes so hot that anything that touches it will instantly go up in flames."],
+    [158, "Totodile", 0x15, 0x15, "mediumSlow", 50, 65, 64, 43, 44, 48, [0x39, 0x3A, 0xA3, 0xF2], "Its well-developed jaws are powerful and capable of crushing anything. Even its trainer must be careful."],
+    [159, "Croconaw", 0x15, 0x15, "mediumSlow", 65, 80, 80, 58, 59, 63, [0x39, 0x08, 0xA3, 0xF2], "If it loses a fang, a new one grows back in its place. There are always 48 fangs lining its mouth."],
+    [160, "Feraligatr", 0x15, 0x15, "mediumSlow", 85, 105, 100, 78, 79, 83, [0x38, 0x3A, 0x59, 0x9D], "When it bites with its massive and powerful jaws, it shakes its head and savagely tears its victim up."],
+    [161, "Sentret", 0x00, 0x00, "mediumFast", 35, 46, 34, 20, 35, 45, [0xD8, 0x62, 0x5B, 0xF7], "A very cautious Pokémon, it raises itself up using its tail to get a better view of its surroundings."],
+    [162, "Furret", 0x00, 0x00, "mediumFast", 85, 76, 64, 90, 45, 55, [0xD8, 0xF7, 0x39, 0xAE], "It makes a nest to suit its long and skinny body. The nest is impossible for other Pokémon to enter."],
+    [163, "Hoothoot", 0x00, 0x02, "mediumFast", 60, 30, 30, 50, 36, 56, [0x5F, 0x5E, 0x65, 0x13], "It always stands on one foot. It changes feet so fast, the movement can rarely be seen."],
+    [164, "Noctowl", 0x00, 0x02, "mediumFast", 100, 50, 50, 70, 76, 96, [0x5F, 0x5E, 0xD8, 0x73], "Its eyes are specially adapted. They concentrate even faint light and enable it to see in the dark."],
+    [165, "Ledyba", 0x07, 0x02, "fast", 40, 20, 30, 55, 40, 80, [0xE2, 0x61, 0x71, 0x73], "It is very timid. It will be afraid to move if it is alone. But it will be active if it is in a group."],
+    [166, "Ledian", 0x07, 0x02, "fast", 55, 35, 50, 85, 55, 110, [0xE2, 0x61, 0x71, 0x73], "When the stars flicker in the night sky, it flutters about, scattering a glowing powder."],
+    [167, "Spinarak", 0x07, 0x03, "fast", 40, 60, 40, 30, 40, 40, [0xBC, 0x5E, 0xCA, 0x65], "It lies still in the same pose for days in its web, waiting for its unsuspecting prey to wander close."],
+    [168, "Ariados", 0x07, 0x03, "fast", 70, 90, 70, 40, 60, 60, [0xBC, 0xE2, 0x61, 0x5E], "It spins string not only from its rear but also from its mouth. It is hard to tell which end is which."],
+    [169, "Crobat", 0x03, 0x02, "mediumFast", 85, 90, 80, 130, 70, 80, [0x13, 0xBC, 0xCA, 0x12], "It flies so silently through the dark on its four wings that it may not be noticed even when nearby."],
+    [170, "Chinchou", 0x15, 0x17, "slow", 75, 38, 38, 67, 56, 56, [0x39, 0x55, 0x56, 0x3A], "It shoots positive and negative electricity between the tips of its two antennae and zaps its enemies."],
+    [171, "Lanturn", 0x15, 0x17, "slow", 125, 58, 58, 67, 76, 76, [0x39, 0x55, 0x3A, 0x56], "The light it emits is so bright that it can illuminate the sea's surface from a depth of over three miles."],
+    [172, "Pichu", 0x17, 0x17, "mediumFast", 20, 40, 15, 60, 35, 35, [0x55, 0xCC, 0x56, 0xE3], "It is not yet skilled at storing electricity. It may send out a jolt if amused or startled."],
+    [173, "Cleffa", 0x00, 0x00, "fast", 50, 25, 28, 15, 45, 55, [0xE3, 0xCC, 0x5E, 0xEC], "Because of its unusual, star-like silhouette, people believe that it came here on a meteor."],
+    [174, "Igglybuff", 0x00, 0x00, "fast", 90, 30, 15, 15, 40, 20, [0x22, 0xCC, 0x5E, 0x35], "It has a very soft body. If it starts to roll, it will bounce all over and be impossible to stop."],
+    [175, "Togepi", 0x00, 0x00, "fast", 35, 20, 65, 20, 40, 65, [0x7E, 0x5E, 0x56, 0xE3], "The shell seems to be filled with joy. It is said that it will share good luck when treated kindly."],
+    [176, "Togetic", 0x00, 0x02, "fast", 55, 40, 85, 40, 80, 105, [0x7E, 0x5E, 0xE3, 0x87], "They say that it will appear before kindhearted, caring people and shower them with happiness."],
+    [177, "Natu", 0x18, 0x02, "mediumFast", 40, 50, 45, 70, 70, 45, [0x5E, 0x41, 0xCA, 0x65], "Because its wings aren't yet fully grown, it has to hop to get around. It is always staring at something."],
+    [178, "Xatu", 0x18, 0x02, "mediumFast", 65, 75, 70, 95, 95, 70, [0x5E, 0x41, 0xCA, 0xED], "They say that it stays still and quiet because it is seeing both the past and future at the same time."],
+    [179, "Mareep", 0x17, 0x17, "mediumSlow", 55, 40, 40, 35, 65, 45, [0x55, 0x56, 0x22, 0x71], "If static electricity builds in its body, its fleece doubles in volume. Touching it will shock you."],
+    [180, "Flaaffy", 0x17, 0x17, "mediumSlow", 70, 55, 55, 45, 80, 60, [0x55, 0x07, 0x56, 0x71], "As a result of storing too much electricity, it developed patches where even downy wool won't grow."],
+    [181, "Ampharos", 0x17, 0x17, "mediumSlow", 90, 75, 75, 55, 115, 90, [0x55, 0x07, 0x56, 0x71], "The tail's tip shines brightly and can be seen from far away. It acts as a beacon for lost people."],
+    [182, "Bellossom", 0x16, 0x16, "mediumSlow", 75, 80, 85, 50, 90, 100, [0x4F, 0xCA, 0xEC, 0x4C], "Bellossom gather at times and appear to dance. They say that the dance is a ritual to summon the sun."],
+    [183, "Marill", 0x15, 0x15, "fast", 70, 20, 50, 40, 20, 50, [0x39, 0x3A, 0xBB, 0xD8], "The tip of its tail, which contains oil that is lighter than water, lets it swim without drowning."],
+    [184, "Azumarill", 0x15, 0x15, "fast", 100, 50, 80, 50, 50, 80, [0x38, 0x3A, 0xBB, 0xD8], "By keeping still and listening intently, it can tell what is in even wild, fast-moving rivers."],
+    [185, "Sudowoodo", 0x05, 0x05, "mediumFast", 70, 100, 115, 30, 30, 65, [0x9D, 0x59, 0xAE, 0x99], "Although it always pretends to be a tree, its composition appears to be closer to a rock than a plant."],
+    [186, "Politoed", 0x15, 0x15, "mediumSlow", 90, 75, 75, 70, 90, 100, [0x38, 0x3A, 0x5F, 0xBB], "Whenever three or more of these get together, they sing in a loud voice that sounds like bellowing."],
+    [187, "Hoppip", 0x16, 0x02, "mediumSlow", 35, 35, 40, 50, 35, 55, [0x4F, 0xE3, 0xEB, 0xCA], "To keep from being blown away by the wind, they gather in clusters. They do enjoy gentle breezes, though."],
+    [188, "Skiploom", 0x16, 0x02, "mediumSlow", 55, 45, 50, 80, 45, 65, [0x4F, 0xE3, 0xEB, 0xCA], "The bloom on top of its head opens and closes as the temperature fluctuates up and down."],
+    [189, "Jumpluff", 0x16, 0x02, "mediumSlow", 75, 55, 70, 110, 55, 85, [0x4F, 0xE3, 0xEB, 0x73], "Once it catches the wind, it deftly controls its cotton-puff spores to float, even around the world."],
+    [190, "Aipom", 0x00, 0x00, "fast", 55, 70, 55, 85, 40, 55, [0xD8, 0xE2, 0x61, 0xF7], "Its tail is so powerful that it can use it to grab a tree branch and hold itself up in the air."],
+    [191, "Sunkern", 0x16, 0x16, "mediumSlow", 30, 30, 30, 30, 30, 30, [0xCA, 0xEB, 0xF1, 0x5C], "It may drop out of the sky suddenly. If attacked by a Spearow, it will violently shake its leaves."],
+    [192, "Sunflora", 0x16, 0x16, "mediumSlow", 75, 75, 55, 30, 105, 85, [0x4C, 0x4B, 0xEB, 0xF1], "It converts sunlight into energy. In the darkness after sunset, it closes its petals and becomes still."],
+    [193, "Yanma", 0x07, 0x02, "mediumFast", 65, 65, 45, 95, 75, 45, [0xCA, 0xB3, 0x5F, 0x81], "If it flaps its wings really fast, it can generate shock waves that will shatter windows in the area."],
+    [194, "Wooper", 0x15, 0x04, "mediumFast", 55, 45, 45, 15, 25, 25, [0x59, 0x39, 0x3A, 0xAE], "This Pokémon lives in cold water. It will leave the water to search for food when it gets cold outside."],
+    [195, "Quagsire", 0x15, 0x04, "mediumFast", 95, 85, 85, 35, 65, 65, [0x59, 0x39, 0xAE, 0xBC], "This carefree Pokémon has an easy-going nature. While swimming, it always bumps into boat hulls."],
+    [196, "Espeon", 0x18, 0x18, "mediumFast", 65, 65, 60, 110, 130, 95, [0x5E, 0xEA, 0xE2, 0xED], "It uses the fine hair that covers its body to sense air currents and predict its enemy's actions."],
+    [197, "Umbreon", 0x1B, 0x1B, "mediumFast", 95, 65, 110, 65, 60, 130, [0xEC, 0xAE, 0xE2, 0x5C], "When agitated, this Pokémon protects itself by spraying poisonous sweat from its pores."],
+    [198, "Murkrow", 0x1B, 0x02, "mediumSlow", 60, 85, 42, 91, 85, 42, [0x41, 0xF7, 0x5F, 0xC3], "Feared and loathed by many, it is believed to bring misfortune to all those who see it at night."],
+    [199, "Slowking", 0x15, 0x18, "mediumFast", 95, 75, 80, 30, 100, 110, [0x39, 0x5E, 0x56, 0x9C], "It has incredible intellect and intuition. Whatever the situation, it remains calm and collected."],
+    [200, "Misdreavus", 0x08, 0x08, "fast", 60, 60, 60, 85, 85, 85, [0xC3, 0x55, 0xF7, 0x5F], "It likes playing mischievous tricks such as screaming and wailing to startle people at night."],
+    [201, "Unown", 0x18, 0x18, "mediumFast", 48, 72, 48, 48, 72, 48, [0xED, 0x00, 0x00, 0x00], "Their shapes look like hieroglyphs on ancient tablets. It is said that the two are somehow related."],
+    [202, "Wobbuffet", 0x18, 0x18, "mediumFast", 190, 33, 58, 33, 33, 58, [0x44, 0xF3, 0xB6, 0xC3], "It hates light and shock. If attacked, it inflates its body to pump up its counterstrike."],
+    [203, "Girafarig", 0x00, 0x18, "mediumFast", 70, 80, 65, 85, 90, 65, [0x5E, 0xD8, 0x59, 0xE2], "Its tail has a small brain of its own. Beware! If you get close, it may react to your scent and bite."],
+    [204, "Pineco", 0x07, 0x07, "mediumFast", 50, 65, 90, 15, 35, 35, [0xBF, 0xE5, 0x99, 0x73], "It likes to make its shell thicker by adding layers of tree bark. The additional weight doesn't bother it."],
+    [205, "Forretress", 0x07, 0x09, "mediumFast", 75, 90, 140, 40, 60, 60, [0xBF, 0xE5, 0x99, 0x5C], "Its entire body is shielded by a steel-hard shell. What lurks inside the armor is a total mystery."],
+    [206, "Dunsparce", 0x00, 0x00, "mediumFast", 100, 70, 70, 45, 65, 65, [0x22, 0xAE, 0x9D, 0x9C], "When spotted, this Pokémon escapes backward by furiously boring into the ground with its tail."],
+    [207, "Gligar", 0x04, 0x02, "mediumSlow", 65, 75, 105, 85, 35, 65, [0x59, 0xD3, 0x0E, 0xBC], "It flies straight at the target's face then clamps down on the startled victim to inject poison."],
+    [208, "Steelix", 0x09, 0x04, "mediumFast", 75, 85, 200, 30, 55, 65, [0x59, 0xAE, 0x2E, 0x99], "Its body has been compressed deep under the ground. As a result, it is even harder than a diamond."],
+    [209, "Snubbull", 0x00, 0x00, "fast", 60, 80, 50, 30, 40, 40, [0xD8, 0xF7, 0xAE, 0xD7], "Although it looks frightening, it is actually kind and affectionate. It is very popular among women."],
+    [210, "Granbull", 0x00, 0x00, "fast", 90, 120, 75, 45, 60, 60, [0xD8, 0xAE, 0xF7, 0xD7], "It is actually timid and easily spooked. If attacked, it flails about to fend off its attacker."],
+    [211, "Qwilfish", 0x15, 0x03, "mediumFast", 65, 95, 75, 85, 55, 55, [0xBF, 0xBC, 0x38, 0xAE], "To fire its poison spikes, it must inflate its body by drinking over 2.6 gallons of water all at once."],
+    [212, "Scizor", 0x07, 0x09, "mediumFast", 70, 130, 100, 65, 55, 80, [0x0E, 0xD3, 0xE2, 0x26], "It swings its eye-patterned pincers up to scare its foes. This makes it look like it has three heads."],
+    [213, "Shuckle", 0x07, 0x05, "mediumSlow", 20, 10, 230, 5, 10, 230, [0x5C, 0xE3, 0x9C, 0xCD], "The Berries it stores in its vase-like shell decompose and become a gooey liquid."],
+    [214, "Heracross", 0x07, 0x01, "slow", 80, 125, 75, 85, 40, 95, [0xE0, 0x59, 0x9C, 0xD6], "This powerful Pokémon thrusts its prized horn under its enemies' bellies then lifts and throws them."],
+    [215, "Sneasel", 0x1B, 0x19, "mediumSlow", 55, 95, 55, 115, 35, 75, [0xD8, 0xF7, 0x3A, 0x0E], "Its paws conceal sharp claws. If attacked, it suddenly extends the claws and startles its enemy."],
+    [216, "Teddiursa", 0x00, 0x00, "mediumFast", 60, 80, 50, 40, 50, 50, [0xD8, 0x59, 0xAE, 0x9C], "If it finds honey, its crescent mark glows. It always licks its paws because they are soaked with honey."],
+    [217, "Ursaring", 0x00, 0x00, "mediumFast", 90, 130, 75, 55, 75, 75, [0xD8, 0x59, 0xAE, 0x9C], "Although it is a good climber, it prefers to snap trees with its forelegs and eat fallen Berries."],
+    [218, "Slugma", 0x14, 0x14, "mediumFast", 40, 40, 40, 20, 70, 40, [0x35, 0x9D, 0xAE, 0x9C], "It never sleeps. It has to keep moving because if it stopped, its magma body would cool and harden."],
+    [219, "Magcargo", 0x14, 0x05, "mediumFast", 50, 50, 120, 30, 80, 80, [0x7E, 0x9D, 0xAE, 0x9C], "The shell on its back is just skin that has cooled and hardened. It breaks easily with a slight touch."],
+    [220, "Swinub", 0x19, 0x04, "slow", 50, 50, 40, 50, 30, 30, [0x59, 0x3A, 0x22, 0xF6], "It rubs its snout on the ground to find and dig up food. It sometimes discovers hot springs."],
+    [221, "Piloswine", 0x19, 0x04, "slow", 100, 100, 80, 50, 60, 60, [0x59, 0x3B, 0x22, 0x9C], "Because the long hair all over its body obscures its sight, it just keeps charging repeatedly."],
+    [222, "Corsola", 0x15, 0x05, "fast", 55, 55, 85, 35, 65, 85, [0x39, 0xF6, 0x69, 0xF3], "It continuously sheds and grows. The tip of its head is prized as a treasure for its beauty."],
+    [223, "Remoraid", 0x15, 0x15, "mediumFast", 35, 65, 35, 65, 65, 35, [0x39, 0x3A, 0x35, 0x3F], "It has superb accuracy. The water it shoots out can strike even moving prey from more than 300 feet."],
+    [224, "Octillery", 0x15, 0x15, "mediumFast", 75, 105, 75, 45, 105, 75, [0x39, 0x3A, 0x35, 0xD8], "It traps enemies with its suction-cupped tentacles then smashes them with its rock-hard head."],
+    [225, "Delibird", 0x19, 0x02, "fast", 45, 55, 45, 75, 65, 45, [0x3A, 0x13, 0xBF, 0x62], "It carries food all day long. There are tales about lost people who were saved by the food it had."],
+    [226, "Mantine", 0x15, 0x02, "slow", 65, 40, 70, 70, 80, 140, [0x38, 0x3A, 0x5C, 0x9C], "As it majestically swims, it doesn't care if Remoraid attach to it for scavenging its leftovers."],
+    [227, "Skarmory", 0x09, 0x02, "slow", 65, 80, 140, 70, 40, 70, [0x41, 0x12, 0xAE, 0x9C], "Its sturdy wings look heavy, but they are actually hollow and light, allowing it to fly freely in the sky."],
+    [228, "Houndour", 0x1B, 0x14, "slow", 45, 60, 30, 65, 80, 50, [0x35, 0xF2, 0xBC, 0xF1], "It uses different kinds of cries for communicating with others of its kind and for pursuing its prey."],
+    [229, "Houndoom", 0x1B, 0x14, "slow", 75, 90, 50, 95, 110, 80, [0x7E, 0xF2, 0x4C, 0xF1], "If you are burned by the flames it shoots from its mouth, the pain will never go away."],
+    [230, "Kingdra", 0x15, 0x1A, "mediumFast", 75, 95, 95, 85, 95, 95, [0x38, 0x3A, 0xE1, 0x9C], "It is said that it usually hides in underwater caves. It can create whirlpools by yawning."],
+    [231, "Phanpy", 0x04, 0x04, "mediumFast", 90, 60, 60, 40, 40, 40, [0x59, 0x22, 0xCD, 0x2E], "It swings its long snout around playfully, but because it is so strong, that can be dangerous."],
+    [232, "Donphan", 0x04, 0x04, "mediumFast", 90, 120, 120, 50, 60, 60, [0x59, 0xE5, 0x2E, 0x9C], "It has sharp, hard tusks and a rugged hide. Its Tackle is strong enough to knock down a house."],
+    [233, "Porygon2", 0x00, 0x00, "mediumFast", 85, 80, 90, 60, 105, 95, [0x3A, 0x55, 0x69, 0x56], "This upgraded version of Porygon is designed for space exploration. It can't fly, though."],
+    [234, "Stantler", 0x00, 0x00, "slow", 73, 95, 62, 85, 85, 65, [0xD8, 0x59, 0x5F, 0x71], "The curved antlers subtly change the flow of air to create a strange space where reality is distorted."],
+    [235, "Smeargle", 0x00, 0x00, "fast", 55, 20, 35, 75, 20, 45, [0xBF, 0xE2, 0x61, 0xE3], "A special fluid oozes from the tip of its tail. It paints the fluid everywhere to mark its territory."],
+    [236, "Tyrogue", 0x01, 0x01, "mediumFast", 35, 35, 35, 35, 35, 35, [0xB7, 0x9D, 0xE5, 0x44], "It is always bursting with energy. To make itself stronger, it keeps on fighting even if it loses."],
+    [237, "Hitmontop", 0x01, 0x01, "mediumFast", 50, 95, 95, 70, 35, 110, [0x88, 0xE5, 0x44, 0xC5], "If you become enchanted by its smooth, elegant, dance-like kicks, you may get drilled hard."],
+    [238, "Smoochum", 0x19, 0x18, "mediumFast", 45, 30, 15, 65, 85, 65, [0x3A, 0x5E, 0xF7, 0x8E], "Its lips are the most sensitive parts on its body. It always uses its lips first to examine things."],
+    [239, "Elekid", 0x17, 0x17, "mediumFast", 45, 63, 37, 95, 65, 55, [0x55, 0x08, 0xEE, 0x62], "It rotates its arms to generate electricity, but it tires easily, so it charges up only a little bit."],
+    [240, "Magby", 0x14, 0x14, "mediumFast", 45, 75, 37, 83, 70, 55, [0x35, 0x09, 0xEE, 0xF1], "Each and every time it inhales and exhales, hot embers dribble out of its mouth and nostrils."],
+    [241, "Miltank", 0x00, 0x00, "slow", 95, 80, 105, 100, 40, 70, [0x22, 0xD0, 0xD7, 0x59], "Its milk is packed with nutrition, making it the ultimate beverage for the sick or weary."],
+    [242, "Blissey", 0x00, 0x00, "fast", 255, 10, 10, 55, 75, 135, [0x87, 0xD7, 0x3A, 0x71], "Anyone who takes even one bite of Blissey's egg becomes unfailingly caring and pleasant to everyone."],
+    [243, "Raikou", 0x17, 0x17, "slow", 90, 85, 75, 115, 115, 100, [0x55, 0xF2, 0x2E, 0x9C], "The rain clouds it carries let it fire thunderbolts at will. They say that it descended with lightning."],
+    [244, "Entei", 0x14, 0x14, "slow", 115, 115, 85, 100, 90, 75, [0x7E, 0x4C, 0xF1, 0xD8], "Volcanoes erupt when it barks. Unable to restrain its extreme power, it races headlong around the land."],
+    [245, "Suicune", 0x15, 0x15, "slow", 100, 75, 115, 85, 90, 115, [0x39, 0x3A, 0x2E, 0x9C], "Said to be the reincarnation of north winds, it can instantly purify filthy, murky water."],
+    [246, "Larvitar", 0x05, 0x04, "slow", 50, 64, 50, 41, 45, 50, [0x9D, 0x59, 0xF2, 0xF6], "It feeds on soil. After it has eaten a large mountain, it will fall asleep so it can grow."],
+    [247, "Pupitar", 0x05, 0x04, "slow", 70, 84, 70, 51, 65, 70, [0x9D, 0x59, 0xF2, 0xAE], "Its shell is as hard as sheet rock, and it is also very strong. Its Thrash can topple a mountain."],
+    [248, "Tyranitar", 0x05, 0x1B, "slow", 100, 134, 110, 61, 95, 100, [0x9D, 0xF2, 0x59, 0x7E], "Its body can't be harmed by any sort of attack, so it is very eager to make challenges against enemies."],
+    [249, "Lugia", 0x18, 0x02, "slow", 106, 90, 130, 110, 90, 154, [0xB1, 0x59, 0x69, 0x12], "It is said that it quietly spends its time deep at the bottom of the sea because its powers are too strong."],
+    [250, "Ho-Oh", 0x14, 0x02, "slow", 106, 130, 90, 90, 110, 154, [0xDD, 0x59, 0x55, 0x69], "Legends claim this Pokémon flies the world's skies continuously on its magnificent seven-colored wings."],
+    [251, "Celebi", 0x18, 0x16, "mediumSlow", 100, 100, 100, 100, 100, 100, [0x5E, 0xCA, 0xD7, 0x69], "This Pokémon wanders across time. Grass and trees flourish in the forests in which it has appeared."]
+  ];
+
+  const KANTO_SPECIES_LIST = RAW_151.map(function (row) {
+    const dex = row[0];
     const name = row[1];
     const upper = name.toUpperCase();
     const slug = name
@@ -240,20 +417,68 @@
       .replace("♀", "-f")
       .replace("♂", "-m")
       .replace(/[^a-z0-9-]/g, "");
+    const split = KANTO_GEN2_SPLIT[dex] || [row[10], row[10]];
+    const gen2Type2 = dex === 81 || dex === 82 ? 0x09 : row[4];
     return {
-      dex: row[0],
+      dex: dex,
+      gen: 1,
       key: slug,
       name: name,
       upperName: upper.slice(0, 10),
       id: row[2],
+      gen1Id: row[2],
+      gen2Id: dex,
       type1: row[3],
       type2: row[4],
+      gen2Type2: gen2Type2,
       expGroup: row[5],
-      base: { hp: row[6], atk: row[7], def: row[8], spd: row[9], spc: row[10] },
+      base: {
+        hp: row[6],
+        atk: row[7],
+        def: row[8],
+        spd: row[9],
+        spc: row[10],
+        spa: split[0],
+        spdDef: split[1]
+      },
       defaultMoves: row[11],
       flavor: row[12]
     };
   });
+
+  const JOHTO_SPECIES_LIST = RAW_JOHTO_100.map(function (row) {
+    const dex = row[0];
+    const name = row[1];
+    const upper = name.toUpperCase();
+    const slug = name.toLowerCase().replace(/[^a-z0-9-]/g, "");
+    return {
+      dex: dex,
+      gen: 2,
+      key: slug,
+      name: name,
+      upperName: upper.slice(0, 10),
+      id: 0x100 + dex,
+      gen1Id: null,
+      gen2Id: dex,
+      type1: row[2],
+      type2: row[3],
+      gen2Type2: row[3],
+      expGroup: row[4],
+      base: {
+        hp: row[5],
+        atk: row[6],
+        def: row[7],
+        spd: row[8],
+        spc: Math.max(row[9], row[10]),
+        spa: row[9],
+        spdDef: row[10]
+      },
+      defaultMoves: row[11],
+      flavor: row[12]
+    };
+  });
+
+  const SPECIES_LIST = KANTO_SPECIES_LIST.concat(JOHTO_SPECIES_LIST);
 
   const SPECIES_BY_ID = new Map();
   const SPECIES_BY_DEX = new Map();
@@ -367,6 +592,29 @@
     };
   }
 
+  function calculateGen2Stats(species, level, dvs, statExp) {
+    const lvl = clampInt(level, 1, 100, 100);
+    const hpDv = deriveHpDv(dvs);
+    const hpEv = calcStatExpTerm(statExp.hp);
+    const atkEv = calcStatExpTerm(statExp.atk);
+    const defEv = calcStatExpTerm(statExp.def);
+    const spdEv = calcStatExpTerm(statExp.spd);
+    const spcEv = calcStatExpTerm(statExp.spc);
+    const spaBase = species.base.spa != null ? species.base.spa : species.base.spc;
+    const spdDefBase = species.base.spdDef != null ? species.base.spdDef : species.base.spc;
+
+    return {
+      hp: Math.floor((((species.base.hp + hpDv) * 2 + hpEv) * lvl) / 100) + lvl + 10,
+      atk: Math.floor((((species.base.atk + (dvs.atk & 0x0F)) * 2 + atkEv) * lvl) / 100) + 5,
+      def: Math.floor((((species.base.def + (dvs.def & 0x0F)) * 2 + defEv) * lvl) / 100) + 5,
+      spd: Math.floor((((species.base.spd + (dvs.spd & 0x0F)) * 2 + spdEv) * lvl) / 100) + 5,
+      spa: Math.floor((((spaBase + (dvs.spc & 0x0F)) * 2 + spcEv) * lvl) / 100) + 5,
+      spdDef: Math.floor((((spdDefBase + (dvs.spc & 0x0F)) * 2 + spcEv) * lvl) / 100) + 5,
+      spc: Math.floor((((spaBase + (dvs.spc & 0x0F)) * 2 + spcEv) * lvl) / 100) + 5,
+      hpDv: hpDv
+    };
+  }
+
   function calculateGen1Experience(expGroup, level) {
     const n = clampInt(level, 1, 100, 100);
     if (n <= 1) return 0;
@@ -398,16 +646,19 @@
     return stripped.length > 0 ? stripped : "PLAYER";
   }
 
-  function partitionRosterIntoPartyAndBoxes(rosterList) {
+  function partitionRosterIntoPartyAndBoxes(rosterList, maxBoxesInput, onlyGen1Species) {
+    const maxBoxes = maxBoxesInput === 14 ? 14 : 12;
     const party = [];
     const boxes = [];
-    for (let b = 0; b < 12; b++) {
+    for (let b = 0; b < maxBoxes; b++) {
       boxes.push([]);
     }
 
     const overflowToBox = [];
     rosterList.forEach(function (mon) {
       if (!mon || mon.enabled === false) return;
+      const sp = SPECIES_BY_ID.get(mon.speciesId);
+      if (onlyGen1Species && (!sp || sp.dex > 151)) return;
       if (mon.inParty && party.length < 6) {
         party.push(mon);
       } else {
@@ -417,8 +668,8 @@
 
     const unplaced = [];
     overflowToBox.forEach(function (mon) {
-      const requestedBox = clampInt(mon.boxNum, 0, 12, 0);
-      if (requestedBox >= 1 && requestedBox <= 12 && boxes[requestedBox - 1].length < 20) {
+      const requestedBox = clampInt(mon.boxNum, 0, maxBoxes, 0);
+      if (requestedBox >= 1 && requestedBox <= maxBoxes && boxes[requestedBox - 1].length < 20) {
         boxes[requestedBox - 1].push(mon);
       } else {
         unplaced.push(mon);
@@ -426,7 +677,7 @@
     });
 
     unplaced.forEach(function (mon) {
-      for (let b = 0; b < 12; b++) {
+      for (let b = 0; b < maxBoxes; b++) {
         if (boxes[b].length < 20) {
           boxes[b].push(mon);
           break;
@@ -435,7 +686,7 @@
     });
 
     if (party.length === 0) {
-      for (let b = 0; b < 12; b++) {
+      for (let b = 0; b < maxBoxes; b++) {
         if (boxes[b].length > 0) {
           party.push(boxes[b].shift());
           break;
@@ -444,19 +695,42 @@
     }
 
     let boxTotal = 0;
-    for (let b = 0; b < 12; b++) {
+    for (let b = 0; b < maxBoxes; b++) {
       boxTotal += boxes[b].length;
     }
 
     return {
       party: party,
       boxes: boxes,
-      boxTotal: boxTotal
+      boxTotal: boxTotal,
+      maxBoxes: maxBoxes
     };
   }
 
+  function sanitizeGen1MovesForSpecies(rawMovesInput, species) {
+    const rawMoves = Array.isArray(rawMovesInput) ? rawMovesInput.slice(0, 4) : species.defaultMoves.slice(0, 4);
+    while (rawMoves.length < 4) rawMoves.push(0x00);
+    for (let i = 0; i < 4; i++) {
+      const mv = MOVES_BY_ID.get(rawMoves[i]);
+      if (!mv || rawMoves[i] > 0xA5) {
+        rawMoves[i] = 0x00;
+      }
+    }
+    const hasValid = rawMoves.some(function (m) {
+      return m > 0 && m <= 0xA5 && MOVES_BY_ID.has(m);
+    });
+    if (!hasValid) {
+      const fallback = species.defaultMoves.find(function (m) {
+        return m > 0 && m <= 0xA5;
+      });
+      rawMoves[0] = fallback || 0x22;
+    }
+    return rawMoves;
+  }
+
   function writePokemonCore33Bytes(view, structOffset, member, trainerId) {
-    const species = SPECIES_BY_ID.get(member.speciesId) || SPECIES_LIST[0];
+    const rawSp = SPECIES_BY_ID.get(member.speciesId) || KANTO_SPECIES_LIST[0];
+    const species = rawSp.dex <= 151 ? rawSp : KANTO_SPECIES_LIST[0];
     const level = clampInt(member.level, 1, 100, 100);
     const dvs = {
       atk: clampInt(member.dvs && member.dvs.atk, 0, 15, 15),
@@ -475,15 +749,9 @@
     const stats = calculateGen1Stats(species, level, dvs, statExp);
     const exp = calculateGen1Experience(species.expGroup, level);
     const packedDvs = packDvBytes(dvs);
+    const rawMoves = sanitizeGen1MovesForSpecies(member.moves, species);
 
-    const rawMoves = Array.isArray(member.moves) ? member.moves.slice(0, 4) : species.defaultMoves.slice(0, 4);
-    while (rawMoves.length < 4) rawMoves.push(0x00);
-    const hasValidMove = rawMoves.some(function (m) {
-      return m > 0 && MOVES_BY_ID.has(m);
-    });
-    if (!hasValidMove) rawMoves[0] = species.defaultMoves[0];
-
-    view.setUint8(structOffset + 0, species.id);
+    view.setUint8(structOffset + 0, species.gen1Id);
     view.setUint16(structOffset + 1, stats.hp, false);
     view.setUint8(structOffset + 3, level);
     view.setUint8(structOffset + 4, 0x00);
@@ -492,7 +760,7 @@
     view.setUint8(structOffset + 7, 0x00);
 
     for (let mIdx = 0; mIdx < 4; mIdx++) {
-      const moveId = MOVES_BY_ID.has(rawMoves[mIdx]) ? rawMoves[mIdx] : 0x00;
+      const moveId = rawMoves[mIdx];
       view.setUint8(structOffset + 8 + mIdx, moveId);
       const moveObj = MOVES_BY_ID.get(moveId);
       const ppVal = moveId === 0x00 || !moveObj ? 0x00 : Math.min(0x28, moveObj.pp);
@@ -520,8 +788,8 @@
     const count = Math.min(20, boxMembers.length);
     view.setUint8(boxBaseOffset + 0x000, count);
     for (let i = 0; i < count; i++) {
-      const sp = SPECIES_BY_ID.get(boxMembers[i].speciesId) || SPECIES_LIST[0];
-      view.setUint8(boxBaseOffset + 0x001 + i, sp.id);
+      const sp = SPECIES_BY_ID.get(boxMembers[i].speciesId) || KANTO_SPECIES_LIST[0];
+      view.setUint8(boxBaseOffset + 0x001 + i, sp.gen1Id || KANTO_SPECIES_LIST[0].gen1Id);
     }
     view.setUint8(boxBaseOffset + 0x001 + count, 0xFF);
 
@@ -541,15 +809,22 @@
     let boxTotalCount = 0;
 
     if (Array.isArray(config.roster)) {
-      const part = partitionRosterIntoPartyAndBoxes(config.roster);
+      const part = partitionRosterIntoPartyAndBoxes(config.roster, 12, true);
       activeParty = part.party;
       boxes = part.boxes;
       boxTotalCount = part.boxTotal;
     } else {
       activeParty = (config.party || []).filter(function (slot) {
-        return slot && slot.enabled !== false;
+        if (!slot || slot.enabled === false) return false;
+        const sp = SPECIES_BY_ID.get(slot.speciesId);
+        return Boolean(sp && sp.dex <= 151);
       });
-      const flatBox = (config.boxPokemon || []).slice(0, 240);
+      const flatBox = (config.boxPokemon || [])
+        .filter(function (slot) {
+          const sp = slot && SPECIES_BY_ID.get(slot.speciesId);
+          return Boolean(sp && sp.dex <= 151);
+        })
+        .slice(0, 240);
       for (let b = 0; b < 12; b++) {
         const slice = flatBox.slice(b * 20, (b + 1) * 20);
         boxes.push(slice);
@@ -558,7 +833,7 @@
     }
 
     if (activeParty.length < 1 || activeParty.length > 6) {
-      throw new Error("Party must contain between 1 and 6 active Pokémon.");
+      throw new Error("Gen 1 (RBY) requires at least 1 Kanto Pokémon (#001–#151). Switch Target Cartridge to Crystal or Gold/Silver for Johto Pokémon.");
     }
 
     const buffer = new ArrayBuffer(32768);
@@ -584,7 +859,7 @@
       }
       allMons.forEach(function (m) {
         const sp = SPECIES_BY_ID.get(m.speciesId);
-        if (!sp) return;
+        if (!sp || sp.dex > 151) return;
         const bitIdx = sp.dex - 1;
         bytes[0x25A3 + (bitIdx >> 3)] |= 1 << (bitIdx & 7);
         bytes[0x25B6 + (bitIdx >> 3)] |= 1 << (bitIdx & 7);
@@ -593,8 +868,8 @@
 
     view.setUint8(0x2F2C, activeParty.length);
     for (let i = 0; i < activeParty.length; i++) {
-      const sp = SPECIES_BY_ID.get(activeParty[i].speciesId) || SPECIES_LIST[0];
-      view.setUint8(0x2F2D + i, sp.id);
+      const sp = SPECIES_BY_ID.get(activeParty[i].speciesId) || KANTO_SPECIES_LIST[0];
+      view.setUint8(0x2F2D + i, sp.gen1Id);
     }
     view.setUint8(0x2F2D + activeParty.length, 0xFF);
 
@@ -615,7 +890,7 @@
 
     for (let i = 0; i < activeParty.length; i++) {
       const member = activeParty[i];
-      const sp = SPECIES_BY_ID.get(member.speciesId) || SPECIES_LIST[0];
+      const sp = SPECIES_BY_ID.get(member.speciesId) || KANTO_SPECIES_LIST[0];
       bytes.set(trainerNameBlock, otBaseOffset + i * 11);
       bytes.set(encodeGen1StringBlock(member.nickname || sp.upperName, 11), nickBaseOffset + i * 11);
     }
@@ -643,6 +918,7 @@
     view.setUint8(0x3523, checksum);
 
     return {
+      format: "rby",
       buffer: buffer,
       bytes: bytes,
       checksum: checksum,
@@ -651,14 +927,249 @@
       activeCount: activeParty.length,
       boxCount: boxTotalCount,
       totalCount: activeParty.length + boxTotalCount,
+      maxBoxes: 12,
+      maxCapacity: 246,
       otBaseOffset: otBaseOffset,
       nickBaseOffset: nickBaseOffset
     };
   }
 
+  function computeSum16LE(bytes, startOffset, endOffsetInclusive) {
+    let sum = 0;
+    for (let offset = startOffset; offset <= endOffsetInclusive; offset++) {
+      sum = (sum + bytes[offset]) & 0xFFFF;
+    }
+    return sum;
+  }
+
+  function writePokemonGen2Core32Bytes(view, structOffset, member, trainerId) {
+    const species = SPECIES_BY_ID.get(member.speciesId) || SPECIES_LIST[0];
+    const level = clampInt(member.level, 1, 100, 100);
+    const dvs = {
+      atk: clampInt(member.dvs && member.dvs.atk, 0, 15, 15),
+      def: clampInt(member.dvs && member.dvs.def, 0, 15, 15),
+      spd: clampInt(member.dvs && member.dvs.spd, 0, 15, 15),
+      spc: clampInt(member.dvs && member.dvs.spc, 0, 15, 15)
+    };
+    const statExp = {
+      hp: clampInt(member.statExp && member.statExp.hp, 0, 65535, 0xFFFF),
+      atk: clampInt(member.statExp && member.statExp.atk, 0, 65535, 0xFFFF),
+      def: clampInt(member.statExp && member.statExp.def, 0, 65535, 0xFFFF),
+      spd: clampInt(member.statExp && member.statExp.spd, 0, 65535, 0xFFFF),
+      spc: clampInt(member.statExp && member.statExp.spc, 0, 65535, 0xFFFF)
+    };
+
+    const stats = calculateGen2Stats(species, level, dvs, statExp);
+    const exp = calculateGen1Experience(species.expGroup, level);
+    const packedDvs = packDvBytes(dvs);
+
+    const rawMoves = Array.isArray(member.moves) ? member.moves.slice(0, 4) : species.defaultMoves.slice(0, 4);
+    while (rawMoves.length < 4) rawMoves.push(0x00);
+    const hasValidMove = rawMoves.some(function (m) {
+      return m > 0 && MOVES_BY_ID.has(m);
+    });
+    if (!hasValidMove) rawMoves[0] = species.defaultMoves[0];
+
+    view.setUint8(structOffset + 0x00, species.gen2Id);
+    view.setUint8(structOffset + 0x01, 0x00);
+
+    for (let mIdx = 0; mIdx < 4; mIdx++) {
+      const moveId = MOVES_BY_ID.has(rawMoves[mIdx]) ? rawMoves[mIdx] : 0x00;
+      view.setUint8(structOffset + 0x02 + mIdx, moveId);
+      const moveObj = MOVES_BY_ID.get(moveId);
+      const ppVal = moveId === 0x00 || !moveObj ? 0x00 : Math.min(0x3F, moveObj.pp);
+      view.setUint8(structOffset + 0x17 + mIdx, ppVal);
+    }
+
+    view.setUint16(structOffset + 0x06, trainerId, false);
+    view.setUint8(structOffset + 0x08, (exp >>> 16) & 0xFF);
+    view.setUint8(structOffset + 0x09, (exp >>> 8) & 0xFF);
+    view.setUint8(structOffset + 0x0A, exp & 0xFF);
+
+    view.setUint16(structOffset + 0x0B, statExp.hp, false);
+    view.setUint16(structOffset + 0x0D, statExp.atk, false);
+    view.setUint16(structOffset + 0x0F, statExp.def, false);
+    view.setUint16(structOffset + 0x11, statExp.spd, false);
+    view.setUint16(structOffset + 0x13, statExp.spc, false);
+
+    view.setUint8(structOffset + 0x15, packedDvs[0]);
+    view.setUint8(structOffset + 0x16, packedDvs[1]);
+    view.setUint8(structOffset + 0x1B, 0xFF);
+    view.setUint8(structOffset + 0x1C, 0x00);
+    view.setUint16(structOffset + 0x1D, 0x0000, false);
+    view.setUint8(structOffset + 0x1F, level);
+
+    return { species: species, level: level, stats: stats };
+  }
+
+  function writeSingleGen2PcBox(bytes, view, boxBaseOffset, boxMembers, trainerName, trainerId) {
+    const count = Math.min(20, boxMembers.length);
+    view.setUint8(boxBaseOffset + 0x000, count);
+    for (let i = 0; i < count; i++) {
+      const sp = SPECIES_BY_ID.get(boxMembers[i].speciesId) || SPECIES_LIST[0];
+      view.setUint8(boxBaseOffset + 0x001 + i, sp.gen2Id);
+    }
+    view.setUint8(boxBaseOffset + 0x001 + count, 0xFF);
+
+    const otBlock = encodeGen1StringBlock(trainerName, 11);
+    for (let i = 0; i < count; i++) {
+      const member = boxMembers[i];
+      const res = writePokemonGen2Core32Bytes(view, boxBaseOffset + 0x016 + i * 32, member, trainerId);
+      bytes.set(otBlock, boxBaseOffset + 0x296 + i * 11);
+      const nickBlock = encodeGen1StringBlock(member.nickname || res.species.upperName, 11);
+      bytes.set(nickBlock, boxBaseOffset + 0x372 + i * 11);
+    }
+  }
+
+  function buildGen2SaveBuffer(config) {
+    const format = config && config.version === "goldsilver" ? "goldsilver" : "crystal";
+    const part = partitionRosterIntoPartyAndBoxes(Array.isArray(config.roster) ? config.roster : [], 14, false);
+    const activeParty = part.party;
+    const boxes = part.boxes;
+    const boxTotalCount = part.boxTotal;
+
+    if (activeParty.length < 1 || activeParty.length > 6) {
+      throw new Error("Party must contain between 1 and 6 active Pokémon.");
+    }
+
+    const buffer = new ArrayBuffer(32768);
+    const bytes = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    bytes.fill(0x00);
+
+    const trainerName = sanitizeTrainerName(config.trainerName);
+    const trainerId = clampInt(config.trainerId, 0, 65535, 4919);
+    const trainerBlock = encodeGen1StringBlock(trainerName, 11);
+    const rivalBlock = encodeGen1StringBlock("RIVAL", 11);
+
+    const isCrystal = format === "crystal";
+    const curBoxIdxAddr = isCrystal ? 0x2700 : 0x2724;
+    const boxNamesAddr = isCrystal ? 0x2703 : 0x2727;
+    const partyBaseAddr = isCrystal ? 0x2865 : 0x288A;
+    const dexOwnedAddr = isCrystal ? 0x2A27 : 0x2A4C;
+    const dexSeenAddr = isCrystal ? 0x2A47 : 0x2A6C;
+    const curBoxListAddr = isCrystal ? 0x2D10 : 0x2D6C;
+    const chk1Addr = isCrystal ? 0x2D0D : 0x2D69;
+    const checkByte2Addr = isCrystal ? 0x2D0F : 0x2D6B;
+
+    view.setUint8(0x2008, 0x63);
+    view.setUint16(0x2009, trainerId, false);
+    bytes.set(trainerBlock, 0x200B);
+    bytes.set(rivalBlock, 0x2021);
+
+    view.setUint8(curBoxIdxAddr, 0x00);
+    for (let b = 0; b < 14; b++) {
+      const boxTitle = "BOX " + String(b + 1);
+      bytes.set(encodeGen1StringBlock(boxTitle, 9), boxNamesAddr + b * 9);
+    }
+
+    const allMons = activeParty.slice();
+    for (let b = 0; b < 14; b++) {
+      for (let j = 0; j < boxes[b].length; j++) {
+        allMons.push(boxes[b][j]);
+      }
+    }
+    allMons.forEach(function (m) {
+      const sp = SPECIES_BY_ID.get(m.speciesId);
+      if (!sp) return;
+      const bitIdx = sp.dex - 1;
+      bytes[dexOwnedAddr + (bitIdx >> 3)] |= 1 << (bitIdx & 7);
+      bytes[dexSeenAddr + (bitIdx >> 3)] |= 1 << (bitIdx & 7);
+    });
+
+    view.setUint8(partyBaseAddr + 0x000, activeParty.length);
+    for (let i = 0; i < activeParty.length; i++) {
+      const sp = SPECIES_BY_ID.get(activeParty[i].speciesId) || SPECIES_LIST[0];
+      view.setUint8(partyBaseAddr + 0x001 + i, sp.gen2Id);
+    }
+    view.setUint8(partyBaseAddr + 0x001 + activeParty.length, 0xFF);
+
+    for (let i = 0; i < activeParty.length; i++) {
+      const member = activeParty[i];
+      const structOffset = partyBaseAddr + 0x008 + i * 48;
+      const res = writePokemonGen2Core32Bytes(view, structOffset, member, trainerId);
+      view.setUint8(structOffset + 0x20, 0x00);
+      view.setUint8(structOffset + 0x21, 0x00);
+      view.setUint16(structOffset + 0x22, res.stats.hp, false);
+      view.setUint16(structOffset + 0x24, res.stats.hp, false);
+      view.setUint16(structOffset + 0x26, res.stats.atk, false);
+      view.setUint16(structOffset + 0x28, res.stats.def, false);
+      view.setUint16(structOffset + 0x2A, res.stats.spd, false);
+      view.setUint16(structOffset + 0x2C, res.stats.spa, false);
+      view.setUint16(structOffset + 0x2E, res.stats.spdDef, false);
+
+      bytes.set(trainerBlock, partyBaseAddr + 0x128 + i * 11);
+      bytes.set(encodeGen1StringBlock(member.nickname || res.species.upperName, 11), partyBaseAddr + 0x16A + i * 11);
+    }
+
+    writeSingleGen2PcBox(bytes, view, curBoxListAddr, boxes[0], trainerName, trainerId);
+
+    for (let b = 0; b < 7; b++) {
+      writeSingleGen2PcBox(bytes, view, 0x4000 + b * 0x450, boxes[b], trainerName, trainerId);
+      writeSingleGen2PcBox(bytes, view, 0x6000 + b * 0x450, boxes[7 + b], trainerName, trainerId);
+    }
+
+    const chkEnd = isCrystal ? 0x2B82 : 0x2D68;
+    const checksum1 = computeSum16LE(bytes, 0x2009, chkEnd);
+    view.setUint16(chk1Addr, checksum1, true);
+    view.setUint8(checkByte2Addr, 0x7F);
+
+    let checksum2 = checksum1;
+    if (isCrystal) {
+      bytes.set(bytes.subarray(0x2008, 0x2D10), 0x1208);
+      checksum2 = computeSum16LE(bytes, 0x1209, 0x1D82);
+      view.setUint16(0x1F0D, checksum2, true);
+      view.setUint8(0x1F0F, 0x7F);
+    } else {
+      bytes.set(bytes.subarray(0x2009, 0x222F), 0x15C7);
+      bytes.set(bytes.subarray(0x222F, 0x23D9), 0x3D96);
+      bytes.set(bytes.subarray(0x23D9, 0x2856), 0x0C6B);
+      bytes.set(bytes.subarray(0x2856, 0x288A), 0x7E39);
+      bytes.set(bytes.subarray(0x288A, 0x2D69), 0x10E8);
+      checksum2 =
+        (computeSum16LE(bytes, 0x0C6B, 0x17EC) +
+          computeSum16LE(bytes, 0x3D96, 0x3F3F) +
+          computeSum16LE(bytes, 0x7E39, 0x7E6C)) &
+        0xFFFF;
+      view.setUint16(0x7E6D, checksum2, true);
+    }
+
+    return {
+      format: format,
+      buffer: buffer,
+      bytes: bytes,
+      checksum: checksum1,
+      backupChecksum: checksum2,
+      checksum1: checksum1,
+      checksum2: checksum2,
+      activeCount: activeParty.length,
+      boxCount: boxTotalCount,
+      totalCount: activeParty.length + boxTotalCount,
+      maxBoxes: 14,
+      maxCapacity: 286,
+      partyBaseAddr: partyBaseAddr,
+      curBoxListAddr: curBoxListAddr,
+      chk1Addr: chk1Addr,
+      chk2Addr: isCrystal ? 0x1F0D : 0x7E6D
+    };
+  }
+
+  function buildUniversalSaveBuffer(config) {
+    const version = config && config.gameVersion ? config.gameVersion : "rby";
+    if (version === "crystal" || version === "goldsilver") {
+      return buildGen2SaveBuffer({
+        version: version,
+        trainerName: config.trainerName,
+        trainerId: config.trainerId,
+        roster: config.roster
+      });
+    }
+    return buildGen1SaveBuffer(config);
+  }
+
   function parseMemberFromStruct(bytes, view, structOffset) {
     const spId = bytes[structOffset + 0];
-    const sp = SPECIES_BY_ID.get(spId) || SPECIES_LIST[0];
+    const sp = SPECIES_BY_ID.get(spId) || KANTO_SPECIES_LIST[0];
     const level = clampInt(bytes[structOffset + 3], 1, 100, 100);
     const b27 = bytes[structOffset + 27];
     const b28 = bytes[structOffset + 28];
@@ -687,11 +1198,102 @@
     };
   }
 
+  function parseMemberFromGen2Struct(bytes, view, structOffset) {
+    const dexNum = bytes[structOffset + 0x00];
+    const sp = SPECIES_BY_DEX.get(dexNum) || SPECIES_LIST[0];
+    const level = clampInt(bytes[structOffset + 0x1F], 1, 100, 100);
+    const b21 = bytes[structOffset + 0x15];
+    const b22 = bytes[structOffset + 0x16];
+    return {
+      speciesId: sp.id,
+      level: level,
+      moves: [
+        bytes[structOffset + 0x02],
+        bytes[structOffset + 0x03],
+        bytes[structOffset + 0x04],
+        bytes[structOffset + 0x05]
+      ],
+      dvs: {
+        atk: (b21 >>> 4) & 0x0F,
+        def: b21 & 0x0F,
+        spd: (b22 >>> 4) & 0x0F,
+        spc: b22 & 0x0F
+      },
+      statExp: {
+        hp: view.getUint16(structOffset + 0x0B, false),
+        atk: view.getUint16(structOffset + 0x0D, false),
+        def: view.getUint16(structOffset + 0x0F, false),
+        spd: view.getUint16(structOffset + 0x11, false),
+        spc: view.getUint16(structOffset + 0x13, false)
+      }
+    };
+  }
+
   function inspectSaveBytes(uint8) {
     if (!uint8 || uint8.byteLength !== 32768) {
       throw new Error("Invalid file size: expected exactly 32,768 bytes (32KB).");
     }
     const view = new DataView(uint8.buffer, uint8.byteOffset, uint8.byteLength);
+
+    const isCrystal = uint8[0x2008] === 0x63 && uint8[0x2D0F] === 0x7F;
+    const isGoldSilver = !isCrystal && uint8[0x2008] === 0x63 && uint8[0x2D6B] === 0x7F;
+
+    if (isCrystal || isGoldSilver) {
+      const partyBase = isCrystal ? 0x2865 : 0x288A;
+      const chkAddr = isCrystal ? 0x2D0D : 0x2D69;
+      const chkEnd = isCrystal ? 0x2B82 : 0x2D68;
+      const storedChk = view.getUint16(chkAddr, true);
+      const computedChk = computeSum16LE(uint8, 0x2009, chkEnd);
+      const trainer = decodeGen1String(uint8.subarray(0x200B, 0x2016));
+      const trainerId = view.getUint16(0x2009, false);
+      const partyCount = Math.min(6, uint8[partyBase]);
+      const speciesNames = [];
+      const importedRoster = [];
+
+      for (let i = 0; i < partyCount; i++) {
+        const parsed = parseMemberFromGen2Struct(uint8, view, partyBase + 0x008 + i * 48);
+        const sp = SPECIES_BY_ID.get(parsed.speciesId) || SPECIES_LIST[0];
+        const nick = decodeGen1String(uint8.subarray(partyBase + 0x16A + i * 11, partyBase + 0x16A + (i + 1) * 11));
+        parsed.nickname = nick && nick !== sp.upperName ? nick : "";
+        parsed.inParty = true;
+        parsed.boxNum = 0;
+        speciesNames.push(sp.name);
+        importedRoster.push(parsed);
+      }
+
+      let boxTotal = 0;
+      for (let b = 0; b < 14; b++) {
+        const base = b < 7 ? 0x4000 + b * 0x450 : 0x6000 + (b - 7) * 0x450;
+        const c = Math.min(20, uint8[base]);
+        if (c > 0 && uint8[base + 1 + c] === 0xFF) {
+          boxTotal += c;
+          for (let j = 0; j < c; j++) {
+            const parsed = parseMemberFromGen2Struct(uint8, view, base + 0x016 + j * 32);
+            const sp = SPECIES_BY_ID.get(parsed.speciesId) || SPECIES_LIST[0];
+            const nick = decodeGen1String(uint8.subarray(base + 0x372 + j * 11, base + 0x372 + (j + 1) * 11));
+            parsed.nickname = nick && nick !== sp.upperName ? nick : "";
+            parsed.inParty = false;
+            parsed.boxNum = b + 1;
+            importedRoster.push(parsed);
+          }
+        }
+      }
+
+      return {
+        detectedFormat: isCrystal ? "crystal" : "goldsilver",
+        validChecksum: storedChk === computedChk,
+        storedChecksum: storedChk,
+        computedChecksum: computedChk,
+        partyCount: partyCount,
+        boxCount: boxTotal,
+        totalCount: partyCount + boxTotal,
+        trainerName: trainer || "PLAYER",
+        trainerId: trainerId,
+        speciesNames: speciesNames,
+        importedRoster: importedRoster
+      };
+    }
+
     const storedChecksum = uint8[0x3523];
     const computedChecksum = computeGen1Checksum(uint8);
     const partyCount = Math.min(6, uint8[0x2F2C]);
@@ -728,6 +1330,7 @@
     }
 
     return {
+      detectedFormat: "rby",
       validChecksum: storedChecksum === computedChecksum,
       storedChecksum: storedChecksum,
       computedChecksum: computedChecksum,
@@ -742,6 +1345,8 @@
 
   globalThis.Gen1SaveEngine = {
     SPECIES_LIST: SPECIES_LIST,
+    KANTO_SPECIES_LIST: KANTO_SPECIES_LIST,
+    JOHTO_SPECIES_LIST: JOHTO_SPECIES_LIST,
     MOVES_LIST: MOVES_LIST,
     encodeGen1Char: encodeGen1Char,
     encodeGen1StringBlock: encodeGen1StringBlock,
@@ -749,10 +1354,14 @@
     deriveHpDv: deriveHpDv,
     packDvBytes: packDvBytes,
     calculateGen1Stats: calculateGen1Stats,
+    calculateGen2Stats: calculateGen2Stats,
     calculateGen1Experience: calculateGen1Experience,
     computeRangeChecksum: computeRangeChecksum,
     computeGen1Checksum: computeGen1Checksum,
+    computeSum16LE: computeSum16LE,
     buildGen1SaveBuffer: buildGen1SaveBuffer,
+    buildGen2SaveBuffer: buildGen2SaveBuffer,
+    buildUniversalSaveBuffer: buildUniversalSaveBuffer,
     inspectSaveBytes: inspectSaveBytes
   };
 
@@ -760,7 +1369,7 @@
     return;
   }
 
-  const STORAGE_KEY = "pkmn_sram_studio_v3";
+  const STORAGE_KEY = "pkmn_sram_studio_v4";
   const SUBTABS = ["stats", "moves", "dvs", "art"];
   let nextUidCounter = 1;
 
@@ -774,7 +1383,7 @@
       uid: allocUid(),
       enabled: true,
       inParty: Boolean(inParty),
-      boxNum: inParty ? 0 : clampInt(explicitBoxNum, 1, 12, 1),
+      boxNum: inParty ? 0 : clampInt(explicitBoxNum, 1, 14, 1),
       speciesId: sp.id,
       nickname: "",
       level: clampInt(levelOverride, 1, 100, 100),
@@ -784,13 +1393,21 @@
     };
   }
 
-  function createKids30Roster() {
-    const partyDex = [7, 6, 3, 25, 150, 149];
-    const boxDex = [
-      9, 151, 94, 65, 143, 130, 131, 133, 134, 135,
-      136, 59, 68, 144, 145, 146, 142, 128, 112, 103,
-      121, 34, 38, 106
-    ];
+  function createKids30Roster(versionOverride) {
+    const ver = versionOverride || "crystal";
+    const partyDex = ver === "rby" ? [7, 6, 3, 25, 150, 149] : [7, 6, 25, 157, 249, 250];
+    const boxDex =
+      ver === "rby"
+        ? [
+            9, 151, 94, 65, 143, 130, 131, 133, 134, 135,
+            136, 59, 68, 144, 145, 146, 142, 128, 112, 103,
+            121, 34, 38, 106
+          ]
+        : [
+            3, 9, 150, 151, 160, 154, 248, 251, 196, 197,
+            212, 214, 243, 244, 245, 94, 143, 149, 130, 131,
+            230, 181, 229, 227
+          ];
     const out = [];
     partyDex.forEach(function (d) {
       out.push(createMonFromDex(d, true, 100, null, 0));
@@ -801,15 +1418,17 @@
     return out;
   }
 
-  function createAll151Roster() {
-    const priorityParty = [25, 6, 9, 3, 150, 151];
+  function createFullDexRoster(versionOverride) {
+    const ver = versionOverride || state.gameVersion;
+    const maxDex = ver === "rby" ? 151 : 251;
+    const priorityParty = ver === "rby" ? [25, 6, 9, 3, 150, 151] : [25, 6, 9, 249, 250, 150];
     const partySet = new Set(priorityParty);
     const out = [];
     priorityParty.forEach(function (d) {
       out.push(createMonFromDex(d, true, 100, null, 0));
     });
     let boxIdx = 0;
-    for (let d = 1; d <= 151; d++) {
+    for (let d = 1; d <= maxDex; d++) {
       if (!partySet.has(d)) {
         out.push(createMonFromDex(d, false, 100, null, Math.floor(boxIdx / 20) + 1));
         boxIdx++;
@@ -818,14 +1437,25 @@
     return out;
   }
 
-  function createCompetitive6Roster() {
+  function createCompetitive6Roster(versionOverride) {
+    const ver = versionOverride || state.gameVersion;
+    if (ver === "rby") {
+      return [
+        createMonFromDex(128, true, 100, [0x22, 0x3F, 0x3B, 0x59], 0),
+        createMonFromDex(113, true, 100, [0x3A, 0x55, 0x87, 0x56], 0),
+        createMonFromDex(143, true, 100, [0x22, 0x59, 0x3F, 0x99], 0),
+        createMonFromDex(103, true, 100, [0x4F, 0x5E, 0x99, 0x48], 0),
+        createMonFromDex(121, true, 100, [0x3B, 0x55, 0x69, 0x56], 0),
+        createMonFromDex(65, true, 100, [0x5E, 0x45, 0x69, 0x56], 0)
+      ];
+    }
     return [
-      createMonFromDex(128, true, 100, [0x22, 0x3F, 0x3B, 0x59], 0),
-      createMonFromDex(113, true, 100, [0x3A, 0x55, 0x87, 0x56], 0),
-      createMonFromDex(143, true, 100, [0x22, 0x59, 0x3F, 0x99], 0),
-      createMonFromDex(103, true, 100, [0x4F, 0x5E, 0x99, 0x48], 0),
-      createMonFromDex(121, true, 100, [0x3B, 0x55, 0x69, 0x56], 0),
-      createMonFromDex(65, true, 100, [0x5E, 0x45, 0x69, 0x56], 0)
+      createMonFromDex(143, true, 100, [0x22, 0x59, 0x9C, 0xAE], 0),
+      createMonFromDex(243, true, 100, [0x55, 0x3A, 0xF2, 0x9C], 0),
+      createMonFromDex(248, true, 100, [0x9D, 0x59, 0xF2, 0x7E], 0),
+      createMonFromDex(227, true, 100, [0x41, 0xBF, 0x12, 0x9C], 0),
+      createMonFromDex(121, true, 100, [0x39, 0x55, 0x3A, 0x69], 0),
+      createMonFromDex(214, true, 100, [0xE0, 0x59, 0x9C, 0xB3], 0)
     ];
   }
 
@@ -833,6 +1463,7 @@
     activeTab: "pokedex",
     activeSubTab: "stats",
     artStyle: "artwork",
+    gameVersion: "crystal",
     trainerName: "PLAYER",
     trainerId: 4919,
     fileName: "POKEMON.sav",
@@ -841,30 +1472,55 @@
     rosterFilter: "all",
     rosterSort: "slot",
     boxesViewFilter: "all",
-    roster: createKids30Roster(),
+    roster: createKids30Roster("crystal"),
     selectedUid: "",
     lastNotice: null
   };
 
+  function isGen2Mode() {
+    return state.gameVersion !== "rby";
+  }
+
+  function getMaxBoxes() {
+    return isGen2Mode() ? 14 : 12;
+  }
+
+  function getMaxCapacity() {
+    return isGen2Mode() ? 286 : 246;
+  }
+
+  function getMaxDex() {
+    return isGen2Mode() ? 251 : 151;
+  }
+
+  function getSpeciesHexBadge(sp) {
+    if (!isGen2Mode() && sp.gen1Id) {
+      return toHex(sp.gen1Id, 2);
+    }
+    return toHex(sp.gen2Id || sp.dex, 2);
+  }
+
   function normalizeRosterLocations() {
     if (!Array.isArray(state.roster) || state.roster.length === 0) {
-      state.roster = createKids30Roster();
+      state.roster = createKids30Roster(state.gameVersion);
     }
-    if (state.roster.length > 246) {
-      state.roster = state.roster.slice(0, 246);
+    const maxBoxes = getMaxBoxes();
+    const maxCap = getMaxCapacity();
+    if (state.roster.length > maxCap) {
+      state.roster = state.roster.slice(0, maxCap);
     }
     state.roster.forEach(function (mon) {
       if (!mon.uid) mon.uid = allocUid();
     });
 
-    const part = partitionRosterIntoPartyAndBoxes(state.roster);
+    const part = partitionRosterIntoPartyAndBoxes(state.roster, maxBoxes, false);
     const canonical = [];
     part.party.forEach(function (mon) {
       mon.inParty = true;
       mon.boxNum = 0;
       canonical.push(mon);
     });
-    for (let b = 0; b < 12; b++) {
+    for (let b = 0; b < maxBoxes; b++) {
       part.boxes[b].forEach(function (mon) {
         mon.inParty = false;
         mon.boxNum = b + 1;
@@ -883,7 +1539,8 @@
 
   function computeSlotMap() {
     normalizeRosterLocations();
-    const part = partitionRosterIntoPartyAndBoxes(state.roster);
+    const maxBoxes = getMaxBoxes();
+    const part = partitionRosterIntoPartyAndBoxes(state.roster, maxBoxes, false);
     const map = new Map();
     let orderRank = 0;
 
@@ -904,7 +1561,7 @@
       });
     });
 
-    for (let b = 0; b < 12; b++) {
+    for (let b = 0; b < maxBoxes; b++) {
       const list = part.boxes[b];
       list.forEach(function (mon, idx) {
         const slot = idx + 1;
@@ -934,13 +1591,14 @@
   }
 
   function rebuildRosterFromGroups(party, boxes) {
+    const maxBoxes = boxes.length;
     const next = [];
     party.forEach(function (m) {
       m.inParty = true;
       m.boxNum = 0;
       next.push(m);
     });
-    for (let b = 0; b < 12; b++) {
+    for (let b = 0; b < maxBoxes; b++) {
       boxes[b].forEach(function (m) {
         m.inParty = false;
         m.boxNum = b + 1;
@@ -951,6 +1609,7 @@
   }
 
   function movePokemonToGroupAndSlot(uid, targetGroupKey, targetOneBasedSlot) {
+    const maxBoxes = getMaxBoxes();
     const slotData = computeSlotMap();
     const currentInfo = slotData.map.get(uid);
     if (!currentInfo) return;
@@ -963,7 +1622,7 @@
     function getGroupArray(key) {
       if (key === "party") return party;
       if (key.startsWith("box-")) {
-        const bNum = clampInt(key.slice(4), 1, 12, 1);
+        const bNum = clampInt(key.slice(4), 1, maxBoxes, 1);
         return boxes[bNum - 1];
       }
       return party;
@@ -1034,10 +1693,16 @@
 
   function loadSavedState() {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY) || window.localStorage.getItem("pkmn_sram_studio_v2");
+      const raw =
+        window.localStorage.getItem(STORAGE_KEY) ||
+        window.localStorage.getItem("pkmn_sram_studio_v3") ||
+        window.localStorage.getItem("pkmn_sram_studio_v2");
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object") return;
+      if (parsed.gameVersion === "crystal" || parsed.gameVersion === "goldsilver" || parsed.gameVersion === "rby") {
+        state.gameVersion = parsed.gameVersion;
+      }
       if (typeof parsed.trainerName === "string") state.trainerName = parsed.trainerName.slice(0, 7);
       if (typeof parsed.trainerId === "number") state.trainerId = clampInt(parsed.trainerId, 0, 65535, 4919);
       if (typeof parsed.fileName === "string" && parsed.fileName.trim()) state.fileName = parsed.fileName.trim();
@@ -1047,14 +1712,16 @@
         state.rosterSort = parsed.rosterSort;
       }
       if (Array.isArray(parsed.roster) && parsed.roster.length > 0) {
-        state.roster = parsed.roster.slice(0, 246).map(function (item) {
+        const maxBoxes = state.gameVersion === "rby" ? 12 : 14;
+        const maxCap = state.gameVersion === "rby" ? 246 : 286;
+        state.roster = parsed.roster.slice(0, maxCap).map(function (item) {
           const sp = SPECIES_BY_ID.get(item && item.speciesId) || SPECIES_LIST[0];
           const inParty = Boolean(item && item.inParty);
           return {
             uid: allocUid(),
             enabled: true,
             inParty: inParty,
-            boxNum: inParty ? 0 : clampInt(item && item.boxNum, 0, 12, 0),
+            boxNum: inParty ? 0 : clampInt(item && item.boxNum, 0, maxBoxes, 0),
             speciesId: sp.id,
             nickname: typeof (item && item.nickname) === "string" ? item.nickname.slice(0, 10) : "",
             level: clampInt(item && item.level, 1, 100, 100),
@@ -1076,7 +1743,7 @@
         });
       }
     } catch (_err) {
-      state.roster = createKids30Roster();
+      state.roster = createKids30Roster("crystal");
     }
   }
 
@@ -1085,6 +1752,7 @@
       window.localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
+          gameVersion: state.gameVersion,
           trainerName: state.trainerName,
           trainerId: state.trainerId,
           fileName: state.fileName,
@@ -1109,6 +1777,9 @@
 
   function getSpriteUrl(dex, artStyle) {
     if (artStyle === "sprite") {
+      if (dex > 151 || isGen2Mode()) {
+        return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-ii/crystal/transparent/" + String(dex) + ".png";
+      }
       return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-i/yellow/transparent/" + String(dex) + ".png";
     }
     return "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/" + String(dex) + ".png";
@@ -1119,6 +1790,8 @@
     if (sp.dex === 32) return "https://www.artofpkm.com/pokemon/nidoran_m";
     if (sp.dex === 83) return "https://www.artofpkm.com/pokemon/farfetchd";
     if (sp.dex === 122) return "https://www.artofpkm.com/pokemon/mr_mime";
+    if (sp.dex === 233) return "https://www.artofpkm.com/pokemon/porygon2";
+    if (sp.dex === 250) return "https://www.artofpkm.com/pokemon/ho_oh";
     return "https://www.artofpkm.com/pokemon/" + sp.key.replace(/-/g, "_");
   }
 
@@ -1145,8 +1818,10 @@
   }
 
   function buildSpeciesOptionsHtml(selectedSpeciesId) {
+    const inGen2 = isGen2Mode();
     return SPECIES_LIST.map(function (sp) {
       const sel = sp.id === selectedSpeciesId ? " selected" : "";
+      const tag = !inGen2 && sp.dex > 151 ? " · GSC" : "";
       return (
         '<option value="' +
         sp.id +
@@ -1157,27 +1832,38 @@
         " " +
         escapeHtml(sp.name) +
         " (" +
-        toHex(sp.id, 2) +
+        getSpeciesHexBadge(sp) +
+        tag +
         ")</option>"
       );
     }).join("");
   }
 
   function buildMoveOptionsHtml(selectedMoveId) {
+    const inGen2 = isGen2Mode();
     return MOVES_LIST.map(function (mv) {
       const sel = mv.id === selectedMoveId ? " selected" : "";
+      const genTag = !inGen2 && mv.gen === 2 ? " · GSC" : "";
       const label =
         mv.id === 0x00
           ? mv.name
-          : mv.name + " · PP " + String(mv.pp) + " (" + toHex(mv.id, 2) + ")";
+          : mv.name + " · PP " + String(mv.pp) + " (" + toHex(mv.id, 2) + genTag + ")";
       return '<option value="' + mv.id + '"' + sel + ">" + escapeHtml(label) + "</option>";
     }).join("");
   }
 
   function formatTypeBadgeText(sp) {
+    const t2Code = isGen2Mode() && sp.gen2Type2 !== undefined ? sp.gen2Type2 : sp.type2;
     const t1 = (TYPE_NAMES[sp.type1] || "Normal").toUpperCase();
-    const t2 = (TYPE_NAMES[sp.type2] || "Normal").toUpperCase();
-    return sp.type1 === sp.type2 ? t1 : t1 + " / " + t2;
+    const t2 = (TYPE_NAMES[t2Code] || "Normal").toUpperCase();
+    return sp.type1 === t2Code ? t1 : t1 + " / " + t2;
+  }
+
+  function computeDisplayStats(sp, mon) {
+    if (isGen2Mode()) {
+      return calculateGen2Stats(sp, mon.level, mon.dvs, mon.statExp);
+    }
+    return calculateGen1Stats(sp, mon.level, mon.dvs, mon.statExp);
   }
 
   function updatePortraitAndReadoutsOnly() {
@@ -1215,7 +1901,7 @@
 
     document.getElementById("fallbackDexCode").textContent = formatDexCode(sp.dex);
     document.getElementById("fallbackMonName").textContent = sp.upperName;
-    document.getElementById("portraitDexNum").textContent = formatDexCode(sp.dex) + " · " + toHex(sp.id, 2);
+    document.getElementById("portraitDexNum").textContent = formatDexCode(sp.dex) + " · " + getSpeciesHexBadge(sp);
     document.getElementById("portraitMonName").textContent = (mon.nickname || sp.upperName).toUpperCase();
     document.getElementById("portraitSubMeta").textContent =
       "Lv. " + String(mon.level) + " · " + (slotInfo ? slotInfo.detailLabel : "Party");
@@ -1226,6 +1912,7 @@
   }
 
   function buildLocationOptionsHtml(slotData, activeGroupKey) {
+    const maxBoxes = getMaxBoxes();
     const opts = [
       '<option value="party"' +
         (activeGroupKey === "party" ? " selected" : "") +
@@ -1233,7 +1920,7 @@
         String(slotData.partyCount) +
         "/6)</option>"
     ];
-    for (let b = 1; b <= 12; b++) {
+    for (let b = 1; b <= maxBoxes; b++) {
       const key = "box-" + String(b);
       const count = slotData.boxes[b - 1].length;
       opts.push(
@@ -1284,7 +1971,7 @@
     const mon = getSelectedMon();
     if (!mon) return;
     const sp = SPECIES_BY_ID.get(mon.speciesId) || SPECIES_LIST[0];
-    const stats = calculateGen1Stats(sp, mon.level, mon.dvs, mon.statExp);
+    const stats = computeDisplayStats(sp, mon);
     const slotData = computeSlotMap();
     const slotInfo = slotData.map.get(mon.uid);
     const pane = document.getElementById("tftDetailPane");
@@ -1296,13 +1983,24 @@
     });
 
     if (state.activeSubTab === "stats") {
-      const statRows = [
-        ["HP", stats.hp, 710, "hp"],
-        ["ATK", stats.atk, 420, "atk"],
-        ["DEF", stats.def, 460, "def"],
-        ["SPD", stats.spd, 420, "spd"],
-        ["SPC", stats.spc, 420, "spc"]
-      ]
+      const rowDefs = isGen2Mode()
+        ? [
+            ["HP", stats.hp, 715, "hp"],
+            ["ATK", stats.atk, 420, "atk"],
+            ["DEF", stats.def, 560, "def"],
+            ["SPA", stats.spa, 420, "spa"],
+            ["SPD", stats.spdDef, 560, "spdDef"],
+            ["SPE", stats.spd, 420, "spd"]
+          ]
+        : [
+            ["HP", stats.hp, 710, "hp"],
+            ["ATK", stats.atk, 420, "atk"],
+            ["DEF", stats.def, 460, "def"],
+            ["SPD", stats.spd, 420, "spd"],
+            ["SPC", stats.spc, 420, "spc"]
+          ];
+
+      const statRows = rowDefs
         .map(function (r) {
           const pct = Math.min(100, Math.round((r[1] / r[2]) * 100));
           return (
@@ -1329,8 +2027,8 @@
 
       pane.innerHTML =
         "<div>" +
-        '<label class="tft-field-label" for="detailSpeciesSelect"><span>SPECIES (#001–#151)</span><span class="tabular">' +
-        toHex(sp.id, 2) +
+        '<label class="tft-field-label" for="detailSpeciesSelect"><span>SPECIES (#001–#251)</span><span class="tabular">' +
+        getSpeciesHexBadge(sp) +
         "</span></label>" +
         '<select id="detailSpeciesSelect">' +
         buildSpeciesOptionsHtml(sp.id) +
@@ -1404,7 +2102,7 @@
       movesHtml +=
         "</div>" +
         '<div class="tft-mini-actions">' +
-        '<button type="button" class="tft-mini-btn" data-sub-action="apply-default-moves">Load Stadium Recommended Moves</button>' +
+        '<button type="button" class="tft-mini-btn" data-sub-action="apply-default-moves">Load Recommended Stadium Moves</button>' +
         "</div>";
       pane.innerHTML = movesHtml;
       return;
@@ -1463,32 +2161,50 @@
       return;
     }
 
+    const baseLine = isGen2Mode()
+      ? "HP " +
+        String(sp.base.hp) +
+        " / ATK " +
+        String(sp.base.atk) +
+        " / DEF " +
+        String(sp.base.def) +
+        " / SPA " +
+        String(sp.base.spa !== undefined ? sp.base.spa : sp.base.spc) +
+        " / SPD " +
+        String(sp.base.spdDef !== undefined ? sp.base.spdDef : sp.base.spc) +
+        " / SPE " +
+        String(sp.base.spd)
+      : "HP " +
+        String(sp.base.hp) +
+        " / ATK " +
+        String(sp.base.atk) +
+        " / DEF " +
+        String(sp.base.def) +
+        " / SPD " +
+        String(sp.base.spd) +
+        " / SPC " +
+        String(sp.base.spc);
+
     pane.innerHTML =
-      '<div style="font-size:0.8rem;line-height:1.45;color:#d6e9ff;">' +
+      '<div style="font-size:0.78rem;line-height:1.42;color:#d6e9ff;">' +
       '<div class="tft-field-label"><span>CLASSIFICATION &amp; TYPE</span><span>GROWTH RATE</span></div>' +
-      '<div style="margin-bottom:8px;" class="tabular">' +
+      '<div style="margin-bottom:6px;" class="tabular">' +
       escapeHtml(formatTypeBadgeText(sp)) +
       " · " +
       escapeHtml(sp.expGroup) +
       "</div>" +
-      '<div class="tft-field-label"><span>BASE STATS (RBY)</span><span>INTERNAL HEX</span></div>' +
-      '<div style="margin-bottom:10px;" class="tabular">HP ' +
-      String(sp.base.hp) +
-      " / ATK " +
-      String(sp.base.atk) +
-      " / DEF " +
-      String(sp.base.def) +
-      " / SPD " +
-      String(sp.base.spd) +
-      " / SPC " +
-      String(sp.base.spc) +
+      '<div class="tft-field-label"><span>BASE STATS (' +
+      (isGen2Mode() ? "GSC" : "RBY") +
+      ')</span><span>INTERNAL HEX</span></div>' +
+      '<div style="margin-bottom:8px;" class="tabular">' +
+      baseLine +
       " · " +
-      toHex(sp.id, 2) +
+      getSpeciesHexBadge(sp) +
       "</div>" +
       '<div class="tft-field-label"><span>POKÉDEX ENTRY</span><span>' +
       formatDexCode(sp.dex) +
       "</span></div>" +
-      '<p style="margin:4px 0 8px;font-size:0.76rem;color:#9fc4ee;">' +
+      '<p style="margin:3px 0 6px;font-size:0.74rem;color:#9fc4ee;">' +
       escapeHtml(sp.flavor) +
       "</p>" +
       "</div>" +
@@ -1502,13 +2218,14 @@
   function updateRosterFilterDropdown(slotData) {
     const filterEl = document.getElementById("rosterFilterSelect");
     if (!filterEl) return;
+    const maxBoxes = getMaxBoxes();
     const current = state.rosterFilter;
     const options = [
       { value: "all", label: "All (" + String(state.roster.length) + ")" },
       { value: "party", label: "Party (" + String(slotData.partyCount) + "/6)" },
       { value: "box", label: "All Boxes (" + String(slotData.boxCount) + ")" }
     ];
-    for (let b = 1; b <= 12; b++) {
+    for (let b = 1; b <= maxBoxes; b++) {
       const cnt = slotData.boxes[b - 1].length;
       if (cnt > 0 || current === "box-" + String(b)) {
         options.push({
@@ -1637,15 +2354,22 @@
   }
 
   function renderPcBoxesTab() {
+    const maxBoxes = getMaxBoxes();
+    const maxCap = getMaxCapacity();
     const slotData = computeSlotMap();
     const filterBar = document.getElementById("boxesFilterBar");
     const cardsGrid = document.getElementById("boxesCardsGrid");
+    const titleEl = document.getElementById("boxesPaneTitle");
+    const fullBtnEl = document.getElementById("boxesLoadFullDexBtn");
+
+    if (titleEl) titleEl.textContent = "BILL'S PC (" + String(maxCap) + ")";
+    if (fullBtnEl) fullBtnEl.textContent = isGen2Mode() ? "All 251" : "All 151";
 
     const pills = [
       { id: "all", label: "All (" + String(state.roster.length) + ")" },
       { id: "party", label: "Party (" + String(slotData.partyCount) + "/6)" }
     ];
-    for (let b = 1; b <= 12; b++) {
+    for (let b = 1; b <= maxBoxes; b++) {
       const countInBox = slotData.boxes[b - 1].length;
       if (b <= 3 || countInBox > 0 || state.boxesViewFilter === "box-" + String(b)) {
         pills.push({
@@ -1684,7 +2408,7 @@
 
     if (visibleMons.length === 0) {
       cardsGrid.innerHTML =
-        '<div style="padding:20px;color:var(--text-secondary);">This PC Box is empty. Pick a species above and press + Add, or move a Pokémon here from its Stats card!</div>';
+        '<div style="padding:18px;color:var(--text-secondary);">This PC Box is empty. Pick a species above and press + Add, or move a Pokémon here from its Stats card!</div>';
       return;
     }
 
@@ -1692,7 +2416,7 @@
       .map(function (mon) {
         const sp = SPECIES_BY_ID.get(mon.speciesId) || SPECIES_LIST[0];
         const info = slotData.map.get(mon.uid);
-        const stats = calculateGen1Stats(sp, mon.level, mon.dvs, mon.statExp);
+        const stats = computeDisplayStats(sp, mon);
         return (
           '<article class="storage-mon-card">' +
           '<div class="storage-mon-top">' +
@@ -1718,10 +2442,10 @@
           "</div>" +
           "</div>" +
           '<div class="storage-card-actions">' +
-          '<button type="button" class="tft-mini-btn" style="flex:1;padding:4px 6px;min-height:28px;font-size:0.68rem;" data-edit-in-dex="' +
+          '<button type="button" class="tft-mini-btn" style="flex:1;padding:4px 6px;min-height:26px;font-size:0.66rem;" data-edit-in-dex="' +
           mon.uid +
           '">Edit Slot</button>' +
-          '<button type="button" class="tft-mini-btn" style="padding:4px 6px;min-height:28px;font-size:0.68rem;" data-toggle-loc="' +
+          '<button type="button" class="tft-mini-btn" style="padding:4px 6px;min-height:26px;font-size:0.66rem;" data-toggle-loc="' +
           mon.uid +
           '">' +
           (mon.inParty ? "To Box" : "To Party") +
@@ -1735,7 +2459,8 @@
 
   function refreshSramTelemetry() {
     try {
-      const compiled = buildGen1SaveBuffer({
+      const compiled = buildUniversalSaveBuffer({
+        gameVersion: state.gameVersion,
         trainerName: state.trainerName,
         trainerId: state.trainerId,
         offsetMode: state.offsetMode,
@@ -1743,58 +2468,125 @@
       });
 
       const cleanTrainer = sanitizeTrainerName(state.trainerName);
-      const chkHex = toHex(compiled.checksum, 2);
+      const inGen2 = isGen2Mode();
+      const maxBoxMons = inGen2 ? 280 : 240;
+      const chkHex = inGen2 ? toHex(compiled.checksum1, 4) : toHex(compiled.checksum, 2);
+      const verShort =
+        state.gameVersion === "crystal"
+          ? "CRYSTAL"
+          : state.gameVersion === "goldsilver"
+            ? "GOLD/SLV"
+            : "RBY";
 
-      document.getElementById("dexCountBadge").textContent =
-        String(compiled.totalCount) + " / 246 SAVED";
       document.getElementById("boxesTabBtn").textContent =
         "Boxes (" + String(compiled.totalCount) + ")";
-      document.getElementById("offsetModeHint").textContent =
-        state.offsetMode === "retail" ? "0x303C + 12B" : "0x302A Spec";
+
+      const verSel = document.getElementById("gameVersionSelect");
+      if (verSel && verSel.value !== state.gameVersion) verSel.value = state.gameVersion;
+      const verHint = document.getElementById("gameVersionHint");
+      if (verHint) verHint.textContent = inGen2 ? "251 · 14B" : "151 · 12B";
+      const trHint = document.getElementById("trainerOffsetHint");
+      if (trHint) trHint.textContent = inGen2 ? "0x200B" : "0x2598";
+      const rbyWrap = document.getElementById("rbyOffsetModeWrap");
+      if (rbyWrap) rbyWrap.style.display = inGen2 ? "none" : "block";
+      const offHint = document.getElementById("offsetModeHint");
+      if (offHint) offHint.textContent = state.offsetMode === "retail" ? "0x303C + 12B" : "0x302A Spec";
+
+      const noteEl = document.getElementById("sramArchitectureNote");
+      if (noteEl) {
+        if (state.gameVersion === "crystal") {
+          noteEl.textContent =
+            "32KB GBC Crystal SRAM · Primary (0x2008) + Backup (0x1208) + 14 PC Boxes (286 slots) for Game Boy Color & Pokémon Stadium 2.";
+        } else if (state.gameVersion === "goldsilver") {
+          noteEl.textContent =
+            "32KB GBC Gold/Silver SRAM · Primary (0x2008) + Backup (0x15C7) + 14 PC Boxes (286 slots) for Game Boy Color & Pokémon Stadium 2.";
+        } else {
+          const johtoSkipped = state.roster.length - compiled.totalCount;
+          noteEl.textContent =
+            "32KB GB Red/Blue/Yellow SRAM · Bank 1 Party + Banks 2 & 3 PC Boxes (246 Kanto #001–#151 slots) for GB, Stadium 1 & Stadium 2." +
+            (johtoSkipped > 0 ? " (" + String(johtoSkipped) + " Johto #152–#251 skipped in RBY mode.)" : "");
+        }
+      }
 
       const lcdEl = document.getElementById("greenStatusLcd");
       const thirdLine =
         state.lastNotice && state.lastNotice.message
           ? "STATUS: " + state.lastNotice.message
-          : "BANK1 CHK: " +
-            chkHex +
-            " · B2: " +
-            toHex(compiled.bank2Checksum, 2) +
-            " · B3: " +
-            toHex(compiled.bank3Checksum, 2);
+          : inGen2
+            ? "CHK1: " + toHex(compiled.checksum1, 4) + " · CHK2: " + toHex(compiled.checksum2, 4) + " · 14 BOXES"
+            : "BANK1 CHK: " +
+              chkHex +
+              " · B2: " +
+              toHex(compiled.bank2Checksum, 2) +
+              " · B3: " +
+              toHex(compiled.bank3Checksum, 2);
 
       lcdEl.classList.toggle("is-error", Boolean(state.lastNotice && state.lastNotice.isError));
       lcdEl.innerHTML =
-        '<span class="lcd-line">TRAINER: ' +
+        '<span class="lcd-line">' +
+        verShort +
+        " · " +
         escapeHtml(cleanTrainer) +
         " (ID " +
         String(clampInt(state.trainerId, 0, 65535, 4919)).padStart(5, "0") +
-        ") · CHK " +
-        chkHex +
-        "</span>" +
+        ")</span>" +
         '<span class="lcd-line">PARTY: ' +
         String(compiled.activeCount) +
         "/6 · PC BOXES: " +
         String(compiled.boxCount) +
-        "/240</span>" +
+        "/" +
+        String(maxBoxMons) +
+        "</span>" +
         '<span class="lcd-line">' +
         escapeHtml(thirdLine) +
         "</span>";
 
       const b = compiled.bytes;
-      const rows = [
-        { offset: "0x2598", label: "Trainer (11B)", hex: formatBytesHex(b.subarray(0x2598, 0x25A3)) },
-        { offset: "0x2602", label: "Active Box", hex: formatBytesHex(b.subarray(0x2602, 0x2603)) },
-        { offset: "0x284C", label: "Boxes Init", hex: formatBytesHex(b.subarray(0x284C, 0x284D)) },
-        { offset: "0x2F2C", label: "Party List", hex: formatBytesHex(b.subarray(0x2F2C, 0x2F2C + compiled.activeCount + 2)) },
-        { offset: "0x2F34", label: "Party #1 (44B)", hex: formatBytesHex(b.subarray(0x2F34, 0x2F34 + 44)) },
-        { offset: toHex(compiled.otBaseOffset, 4), label: "Party OT #1", hex: formatBytesHex(b.subarray(compiled.otBaseOffset, compiled.otBaseOffset + 11)) },
-        { offset: toHex(compiled.nickBaseOffset, 4), label: "Party Nick #1", hex: formatBytesHex(b.subarray(compiled.nickBaseOffset, compiled.nickBaseOffset + 11)) },
-        { offset: "0x30C0", label: "Box 1 Mirror", hex: formatBytesHex(b.subarray(0x30C0, 0x30D6)) },
-        { offset: "0x3523", label: "Bank 1 Chk", hex: chkHex },
-        { offset: "0x5A4C", label: "Bank 2 Chks", hex: formatBytesHex(b.subarray(0x5A4C, 0x5A53)) },
-        { offset: "0x7A4C", label: "Bank 3 Chks", hex: formatBytesHex(b.subarray(0x7A4C, 0x7A53)) }
-      ];
+      const rows = inGen2
+        ? [
+            { offset: "0x2008", label: "Save Options", hex: formatBytesHex(b.subarray(0x2008, 0x200A)) },
+            { offset: "0x200B", label: "Trainer (11B)", hex: formatBytesHex(b.subarray(0x200B, 0x2016)) },
+            {
+              offset: toHex(compiled.partyBaseAddr, 4),
+              label: "Party List",
+              hex: formatBytesHex(b.subarray(compiled.partyBaseAddr, compiled.partyBaseAddr + compiled.activeCount + 2))
+            },
+            {
+              offset: toHex(compiled.partyBaseAddr + 8, 4),
+              label: "Party #1 (48B)",
+              hex: formatBytesHex(b.subarray(compiled.partyBaseAddr + 8, compiled.partyBaseAddr + 56))
+            },
+            {
+              offset: toHex(compiled.curBoxListAddr, 4),
+              label: "Cur Box Mirror",
+              hex: formatBytesHex(b.subarray(compiled.curBoxListAddr, compiled.curBoxListAddr + 16))
+            },
+            { offset: "0x4000", label: "Bank 2 Box 1", hex: formatBytesHex(b.subarray(0x4000, 0x4010)) },
+            { offset: "0x6000", label: "Bank 3 Box 8", hex: formatBytesHex(b.subarray(0x6000, 0x6010)) },
+            {
+              offset: toHex(compiled.chk1Addr, 4),
+              label: "Primary Chk (LE)",
+              hex: formatBytesHex(b.subarray(compiled.chk1Addr, compiled.chk1Addr + 2))
+            },
+            {
+              offset: toHex(compiled.chk2Addr, 4),
+              label: "Backup Chk (LE)",
+              hex: formatBytesHex(b.subarray(compiled.chk2Addr, compiled.chk2Addr + 2))
+            }
+          ]
+        : [
+            { offset: "0x2598", label: "Trainer (11B)", hex: formatBytesHex(b.subarray(0x2598, 0x25A3)) },
+            { offset: "0x2602", label: "Active Box", hex: formatBytesHex(b.subarray(0x2602, 0x2603)) },
+            { offset: "0x284C", label: "Boxes Init", hex: formatBytesHex(b.subarray(0x284C, 0x284D)) },
+            { offset: "0x2F2C", label: "Party List", hex: formatBytesHex(b.subarray(0x2F2C, 0x2F2C + compiled.activeCount + 2)) },
+            { offset: "0x2F34", label: "Party #1 (44B)", hex: formatBytesHex(b.subarray(0x2F34, 0x2F34 + 44)) },
+            { offset: toHex(compiled.otBaseOffset, 4), label: "Party OT #1", hex: formatBytesHex(b.subarray(compiled.otBaseOffset, compiled.otBaseOffset + 11)) },
+            { offset: toHex(compiled.nickBaseOffset, 4), label: "Party Nick #1", hex: formatBytesHex(b.subarray(compiled.nickBaseOffset, compiled.nickBaseOffset + 11)) },
+            { offset: "0x30C0", label: "Box 1 Mirror", hex: formatBytesHex(b.subarray(0x30C0, 0x30D6)) },
+            { offset: "0x3523", label: "Bank 1 Chk", hex: chkHex },
+            { offset: "0x5A4C", label: "Bank 2 Chks", hex: formatBytesHex(b.subarray(0x5A4C, 0x5A53)) },
+            { offset: "0x7A4C", label: "Bank 3 Chks", hex: formatBytesHex(b.subarray(0x7A4C, 0x7A53)) }
+          ];
 
       document.getElementById("inspectorTableBody").innerHTML = rows
         .map(function (r) {
@@ -1861,12 +2653,13 @@
   }
 
   function toggleMonPartyLocation(uid) {
+    const maxBoxes = getMaxBoxes();
     const slotData = computeSlotMap();
     const info = slotData.map.get(uid);
     if (!info) return;
     if (info.kind === "party") {
       let targetBox = 1;
-      for (let b = 1; b <= 12; b++) {
+      for (let b = 1; b <= maxBoxes; b++) {
         if (slotData.boxes[b - 1].length < 20) {
           targetBox = b;
           break;
@@ -1893,16 +2686,30 @@
   }
 
   function addNewPokemon(explicitSpeciesId, fromBoxesToolbar) {
-    if (state.roster.length >= 246) {
-      showBanner("Cartridge full (246/246 Pokémon).", "246 / 246 FULL", true);
-      return;
-    }
     let candidate = explicitSpeciesId ? SPECIES_BY_ID.get(explicitSpeciesId) : null;
     if (!candidate) {
       const currentMon = getSelectedMon();
       const currentSp = currentMon ? SPECIES_BY_ID.get(currentMon.speciesId) : null;
-      const nextDex = currentSp ? (currentSp.dex % 151) + 1 : 1;
+      const maxDex = getMaxDex();
+      const nextDex = currentSp ? (currentSp.dex % maxDex) + 1 : 1;
       candidate = SPECIES_BY_DEX.get(nextDex) || SPECIES_LIST[0];
+    }
+
+    let autoSwitched = false;
+    if (candidate.dex > 151 && !isGen2Mode()) {
+      state.gameVersion = "crystal";
+      autoSwitched = true;
+    }
+
+    const maxCap = getMaxCapacity();
+    const maxBoxes = getMaxBoxes();
+    if (state.roster.length >= maxCap) {
+      showBanner(
+        "Cartridge full (" + String(maxCap) + "/" + String(maxCap) + " Pokémon).",
+        String(maxCap) + " / " + String(maxCap) + " FULL",
+        true
+      );
+      return;
     }
 
     const slotData = computeSlotMap();
@@ -1912,13 +2719,13 @@
     if (fromBoxesToolbar && state.boxesViewFilter === "party" && slotData.partyCount < 6) {
       putInParty = true;
     } else if (fromBoxesToolbar && state.boxesViewFilter.startsWith("box-")) {
-      const bNum = clampInt(state.boxesViewFilter.slice(4), 1, 12, 1);
+      const bNum = clampInt(state.boxesViewFilter.slice(4), 1, maxBoxes, 1);
       if (slotData.boxes[bNum - 1].length < 20) {
         putInParty = false;
         targetBoxNum = bNum;
       }
     } else if (!putInParty) {
-      for (let b = 1; b <= 12; b++) {
+      for (let b = 1; b <= maxBoxes; b++) {
         if (slotData.boxes[b - 1].length < 20) {
           targetBoxNum = b;
           break;
@@ -1935,7 +2742,7 @@
     }
     persistState();
     renderAll();
-    syncBoxesAddSpeciesPicker((candidate.dex % 151) + 1);
+    syncBoxesAddSpeciesPicker((candidate.dex % getMaxDex()) + 1);
     if (!fromBoxesToolbar) {
       const speciesSel = document.getElementById("detailSpeciesSelect");
       if (speciesSel) speciesSel.focus();
@@ -1946,15 +2753,22 @@
         " " +
         candidate.name +
         " to " +
-        (newMon.inParty ? "Party." : "PC Box " + String(newMon.boxNum) + "."),
-      String(state.roster.length) + " / 246 SAVED",
+        (newMon.inParty ? "Party" : "PC Box " + String(newMon.boxNum)) +
+        (autoSwitched ? " (switched to Crystal)." : "."),
+      String(state.roster.length) + " / " + String(maxCap) + " SAVED",
       false
     );
   }
 
   function cloneSelectedPokemon() {
-    if (state.roster.length >= 246) {
-      showBanner("Cartridge full (246 Pokémon).", "246 / 246 FULL", true);
+    const maxCap = getMaxCapacity();
+    const maxBoxes = getMaxBoxes();
+    if (state.roster.length >= maxCap) {
+      showBanner(
+        "Cartridge full (" + String(maxCap) + " Pokémon).",
+        String(maxCap) + " / " + String(maxCap) + " FULL",
+        true
+      );
       return;
     }
     const src = getSelectedMon();
@@ -1969,7 +2783,7 @@
     } else if (srcInfo && srcInfo.kind === "box" && slotData.boxes[srcInfo.boxNum - 1].length < 20) {
       targetBox = srcInfo.boxNum;
     } else {
-      for (let b = 1; b <= 12; b++) {
+      for (let b = 1; b <= maxBoxes; b++) {
         if (slotData.boxes[b - 1].length < 20) {
           targetBox = b;
           break;
@@ -2006,7 +2820,7 @@
     const newInfo = computeSlotMap().map.get(copy.uid);
     showBanner(
       "Duplicated " + sp.name + " into " + (newInfo ? newInfo.detailLabel : "Box") + ".",
-      String(state.roster.length) + " / 246 SAVED",
+      String(state.roster.length) + " / " + String(maxCap) + " SAVED",
       false
     );
   }
@@ -2028,12 +2842,17 @@
     if (nextMon) state.selectedUid = nextMon.uid;
     persistState();
     renderAll();
-    showBanner("Removed " + sp.name + " from roster.", String(state.roster.length) + " / 246 SAVED", false);
+    showBanner(
+      "Removed " + sp.name + " from roster.",
+      String(state.roster.length) + " / " + String(getMaxCapacity()) + " SAVED",
+      false
+    );
   }
 
   function triggerExportDownload() {
     try {
-      const compiled = buildGen1SaveBuffer({
+      const compiled = buildUniversalSaveBuffer({
+        gameVersion: state.gameVersion,
         trainerName: state.trainerName,
         trainerId: state.trainerId,
         offsetMode: state.offsetMode,
@@ -2055,15 +2874,24 @@
         URL.revokeObjectURL(url);
       }, 2000);
 
+      const verTag =
+        state.gameVersion === "crystal"
+          ? "Crystal"
+          : state.gameVersion === "goldsilver"
+            ? "Gold/Silver"
+            : "RBY";
+      const chkStr = isGen2Mode() ? toHex(compiled.checksum1, 4) : toHex(compiled.checksum, 2);
       showBanner(
         "Exported " +
           outName +
-          " (32KB) · " +
+          " (" +
+          verTag +
+          " 32KB) · " +
           String(compiled.activeCount) +
           " Party + " +
           String(compiled.boxCount) +
           " Box Pokémon.",
-        "CHK " + toHex(compiled.checksum, 2),
+        "CHK " + chkStr,
         false
       );
     } catch (err) {
@@ -2133,10 +2961,18 @@
         const newId = Number.parseInt(t.value, 10);
         const newSp = SPECIES_BY_ID.get(newId);
         if (newSp) {
+          let switched = false;
+          if (newSp.dex > 151 && !isGen2Mode()) {
+            state.gameVersion = "crystal";
+            switched = true;
+          }
           mon.speciesId = newSp.id;
           mon.moves = newSp.defaultMoves.slice(0, 4);
           persistState();
           renderAll();
+          if (switched) {
+            showBanner("Switched target cartridge to Crystal for Johto Pokémon " + newSp.name + ".", "CRYSTAL MODE", false);
+          }
         }
         return;
       }
@@ -2159,11 +2995,20 @@
 
       if (t.hasAttribute("data-move-slot")) {
         const slotIdx = Number.parseInt(t.getAttribute("data-move-slot"), 10);
-        mon.moves[slotIdx] = Number.parseInt(t.value, 10) || 0x00;
+        const mvVal = Number.parseInt(t.value, 10) || 0x00;
+        let switchedMove = false;
+        if (mvVal > 0xA5 && !isGen2Mode()) {
+          state.gameVersion = "crystal";
+          switchedMove = true;
+        }
+        mon.moves[slotIdx] = mvVal;
         persistState();
         renderDetailSubPane();
         renderPcBoxesTab();
         refreshSramTelemetry();
+        if (switchedMove) {
+          showBanner("Switched target cartridge to Crystal for Generation 2 move.", "CRYSTAL MODE", false);
+        }
       }
     });
 
@@ -2183,9 +3028,11 @@
         const expEl = document.getElementById("detailExpReadout");
         if (expEl) expEl.textContent = calculateGen1Experience(sp.expGroup, lvl).toLocaleString() + " XP";
 
-        const stats = calculateGen1Stats(sp, lvl, mon.dvs, mon.statExp);
-        const maxCaps = { hp: 710, atk: 420, def: 460, spd: 420, spc: 420 };
-        ["hp", "atk", "def", "spd", "spc"].forEach(function (k) {
+        const stats = computeDisplayStats(sp, mon);
+        const maxCaps = isGen2Mode()
+          ? { hp: 715, atk: 420, def: 560, spa: 420, spdDef: 560, spd: 420 }
+          : { hp: 710, atk: 420, def: 460, spd: 420, spc: 420 };
+        Object.keys(maxCaps).forEach(function (k) {
           const vEl = document.getElementById("statVal_" + k);
           const bEl = document.getElementById("statBar_" + k);
           if (vEl) vEl.textContent = String(stats[k]);
@@ -2307,23 +3154,36 @@
           renderAll();
           showBanner("Set all " + String(state.roster.length) + " Pokémon to Lv. 50 (Poké Cup).", "ALL LV. 50", false);
         } else if (act === "preset-kids30") {
-          state.roster = createKids30Roster();
+          state.roster = createKids30Roster(state.gameVersion);
           state.selectedUid = state.roster[0].uid;
           persistState();
           renderAll();
-          showBanner("Loaded 30 Kid Pack (6 Party + 24 PC Box Pokémon).", "30 / 246 SAVED", false);
+          showBanner(
+            "Loaded 30 Favorites (6 Party + 24 PC Box Pokémon).",
+            "30 / " + String(getMaxCapacity()) + " SAVED",
+            false
+          );
         } else if (act === "preset-all151") {
-          state.roster = createAll151Roster();
+          state.roster = createFullDexRoster(state.gameVersion);
           state.selectedUid = state.roster[0].uid;
           persistState();
           renderAll();
-          showBanner("Loaded all 151 Pokémon across Party (6) + Boxes 1–8!", "151 / 246 SAVED", false);
+          const dexTotal = getMaxDex();
+          showBanner(
+            "Loaded all " + String(dexTotal) + " Pokémon across Party + PC Boxes!",
+            String(dexTotal) + " / " + String(getMaxCapacity()) + " SAVED",
+            false
+          );
         } else if (act === "preset-ou6") {
-          state.roster = createCompetitive6Roster();
+          state.roster = createCompetitive6Roster(state.gameVersion);
           state.selectedUid = state.roster[0].uid;
           persistState();
           renderAll();
-          showBanner("Loaded 6 RBY Competitive OU Pokémon.", "6 / 246 SAVED", false);
+          showBanner(
+            "Loaded 6 " + (isGen2Mode() ? "Stadium 2 / GSC" : "Stadium 1 / RBY") + " tournament Pokémon.",
+            "6 / " + String(getMaxCapacity()) + " SAVED",
+            false
+          );
         } else if (act === "max-all-dvs") {
           state.roster.forEach(function (m) {
             m.dvs = { atk: 15, def: 15, spd: 15, spc: 15 };
@@ -2416,14 +3276,41 @@
       addNewPokemon(pickedId, true);
     });
 
-    document.getElementById("boxesLoad151Btn").addEventListener("click", function () {
-      state.roster = createAll151Roster();
-      state.selectedUid = state.roster[0].uid;
-      state.boxesViewFilter = "all";
-      persistState();
-      renderAll();
-      showBanner("Loaded all 151 Pokémon into Party + PC Boxes 1–8!", "151 / 246 SAVED", false);
-    });
+    const loadFullBtn = document.getElementById("boxesLoadFullDexBtn");
+    if (loadFullBtn) {
+      loadFullBtn.addEventListener("click", function () {
+        state.roster = createFullDexRoster(state.gameVersion);
+        state.selectedUid = state.roster[0].uid;
+        state.boxesViewFilter = "all";
+        persistState();
+        renderAll();
+        const dexTotal = getMaxDex();
+        showBanner(
+          "Loaded all " + String(dexTotal) + " Pokémon into Party + PC Boxes!",
+          String(dexTotal) + " / " + String(getMaxCapacity()) + " SAVED",
+          false
+        );
+      });
+    }
+
+    const gameVerEl = document.getElementById("gameVersionSelect");
+    if (gameVerEl) {
+      gameVerEl.addEventListener("change", function (ev) {
+        const nextVer = ev.target.value;
+        if (nextVer === "crystal" || nextVer === "goldsilver" || nextVer === "rby") {
+          state.gameVersion = nextVer;
+          persistState();
+          renderAll();
+          const label =
+            nextVer === "crystal"
+              ? "Pokémon Crystal (251 Dex · 14 Boxes)"
+              : nextVer === "goldsilver"
+                ? "Pokémon Gold / Silver (251 Dex · 14 Boxes)"
+                : "Pokémon Red / Blue / Yellow (151 Dex · 12 Boxes)";
+          showBanner("Target cartridge set to " + label + ".", "FORMAT UPDATED", false);
+        }
+      });
+    }
 
     document.getElementById("trainerNameInput").addEventListener("input", function (ev) {
       state.trainerName = ev.target.value;
@@ -2449,11 +3336,15 @@
     });
 
     document.getElementById("resetDefaultRosterBtn").addEventListener("click", function () {
-      state.roster = createKids30Roster();
+      state.roster = createKids30Roster(state.gameVersion);
       state.selectedUid = state.roster[0].uid;
       persistState();
       renderAll();
-      showBanner("Reset roster to the 30 Kid Pack.", "30 / 246 SAVED", false);
+      showBanner(
+        "Reset roster to 30 Favorites.",
+        "30 / " + String(getMaxCapacity()) + " SAVED",
+        false
+      );
     });
 
     const importInput = document.getElementById("importSavInput");
@@ -2469,17 +3360,26 @@
         try {
           const bytes = new Uint8Array(reader.result);
           const report = inspectSaveBytes(bytes);
+          if (report.detectedFormat === "crystal" || report.detectedFormat === "goldsilver" || report.detectedFormat === "rby") {
+            state.gameVersion = report.detectedFormat;
+          }
+          if (typeof report.trainerId === "number") {
+            state.trainerId = clampInt(report.trainerId, 0, 65535, state.trainerId);
+            document.getElementById("trainerIdInput").value = String(state.trainerId);
+          }
           if (report.importedRoster && report.importedRoster.length > 0) {
             state.trainerName = report.trainerName;
             document.getElementById("trainerNameInput").value = report.trainerName;
-            state.roster = report.importedRoster.slice(0, 246).map(function (r) {
+            const maxBoxes = getMaxBoxes();
+            const maxCap = getMaxCapacity();
+            state.roster = report.importedRoster.slice(0, maxCap).map(function (r) {
               return {
                 uid: allocUid(),
                 enabled: true,
                 inParty: Boolean(r.inParty),
-                boxNum: r.inParty ? 0 : clampInt(r.boxNum, 1, 12, 1),
+                boxNum: r.inParty ? 0 : clampInt(r.boxNum, 1, maxBoxes, 1),
                 speciesId: r.speciesId,
-                nickname: "",
+                nickname: typeof r.nickname === "string" ? r.nickname.slice(0, 10) : "",
                 level: r.level,
                 moves: r.moves,
                 dvs: r.dvs,
@@ -2490,10 +3390,18 @@
             persistState();
             renderAll();
           }
+          const fmtName =
+            report.detectedFormat === "crystal"
+              ? "Crystal"
+              : report.detectedFormat === "goldsilver"
+                ? "Gold/Silver"
+                : "RBY";
           showBanner(
             "Imported " +
               file.name +
-              ": " +
+              " (" +
+              fmtName +
+              "): " +
               String(report.partyCount) +
               " Party + " +
               String(report.boxCount) +
@@ -2512,6 +3420,8 @@
 
   loadSavedState();
   normalizeRosterLocations();
+  const verSelectInit = document.getElementById("gameVersionSelect");
+  if (verSelectInit) verSelectInit.value = state.gameVersion;
   document.getElementById("trainerNameInput").value = state.trainerName;
   document.getElementById("trainerIdInput").value = String(state.trainerId);
   document.getElementById("fileNameInput").value = state.fileName;
@@ -2519,7 +3429,7 @@
   document.getElementById("rosterSortSelect").value = state.rosterSort;
   const initMon = getSelectedMon();
   const initSp = initMon ? SPECIES_BY_ID.get(initMon.speciesId) : SPECIES_LIST[0];
-  syncBoxesAddSpeciesPicker(initSp ? (initSp.dex % 151) + 1 : 8);
+  syncBoxesAddSpeciesPicker(initSp ? (initSp.dex % getMaxDex()) + 1 : 8);
   attachEventListeners();
   renderAll();
 })();

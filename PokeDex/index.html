@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Gen 1 Pokémon SRAM Builder</title>
-    <meta name="description" content="Standalone Generation 1 (Red/Blue/Yellow) Pokédex team and 12-box PC storage builder (up to 246 Pokémon) with 32KB .sav export for Pokémon Stadium 64 and SummerCart64." />
+    <meta name="description" content="Standalone Generation 1 &amp; 2 (Red/Blue/Yellow &amp; Gold/Silver/Crystal) Pokédex and 32KB .sav creator supporting all 251 Pokémon for Game Boy, SummerCart64, and Pokémon Stadium 1 &amp; 2." />
     <meta property="og:title" content="Gen 1 Pokémon SRAM Builder" />
-    <meta property="og:description" content="Standalone Generation 1 (Red/Blue/Yellow) Pokédex team and 12-box PC storage builder (up to 246 Pokémon) with 32KB .sav export for Pokémon Stadium 64 and SummerCart64." />
+    <meta property="og:description" content="Standalone Generation 1 &amp; 2 (Red/Blue/Yellow &amp; Gold/Silver/Crystal) Pokédex and 32KB .sav creator supporting all 251 Pokémon for Game Boy, SummerCart64, and Pokémon Stadium 1 &amp; 2." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,13 +16,13 @@
   </head>
   <body>
     <main id="top" class="app-shell">
-      <section class="pokedex-hardware" aria-label="Pokédex Generation 1 Save File Studio">
+      <section class="pokedex-hardware" aria-label="Universal Pokédex Generation 1 and 2 Save File Studio">
         <div class="pokedex-left-shell">
           <div class="pokedex-leaf pokedex-left-leaf">
             <div class="sensor-bar">
-              <svg class="left-angle-trim" viewBox="0 0 560 84" preserveAspectRatio="none" aria-hidden="true">
-                <path d="M 0,78 L 210,78 L 284,24 L 560,24" fill="none" stroke="#7d0f14" stroke-width="4" />
-                <path d="M 0,81 L 211,81 L 285,27 L 560,27" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2" />
+              <svg class="left-angle-trim" viewBox="0 0 560 76" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M 0,70 L 188,70 L 256,34 L 560,34" fill="none" stroke="#6c0b10" stroke-width="4.5" />
+                <path d="M 0,73.5 L 189,73.5 L 257,37.5 L 560,37.5" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="2" />
               </svg>
 
               <div class="sensor-cluster">
@@ -32,11 +32,6 @@
                   <span class="dome-led amber"></span>
                   <span class="dome-led green"></span>
                 </div>
-              </div>
-
-              <div class="dex-header-meta">
-                <div id="dexModelBadge">POKÉDEX</div>
-                <div id="dexCountBadge" class="tabular">30 / 246 SAVED</div>
               </div>
             </div>
 
@@ -57,7 +52,7 @@
 
                   <div class="tft-body">
                     <div class="portrait-column">
-                      <div class="portrait-frame" id="portraitFrameBox" role="button" tabindex="0" aria-label="Swap high-resolution artwork and 8-bit sprite" title="Click to swap main and 8-bit Pokémon view">
+                      <div class="portrait-frame" id="portraitFrameBox" role="button" tabindex="0" aria-label="Swap high-resolution artwork and 8-bit sprite" title="Click to swap high-res artwork and 8-bit Game Boy sprite">
                         <img id="selectedMonImg" src="" alt="" referrerpolicy="no-referrer" />
                         <div class="portrait-pip-box" aria-hidden="true">
                           <img id="selectedMonPipImg" src="" alt="" referrerpolicy="no-referrer" />
@@ -68,7 +63,7 @@
                         </div>
                       </div>
                       <div class="portrait-caption">
-                        <span class="portrait-dex-num" id="portraitDexNum">#007 · 0xB1</span>
+                        <span class="portrait-dex-num" id="portraitDexNum">#007 · 0x07</span>
                         <h2 class="portrait-mon-name" id="portraitMonName">SQUIRTLE</h2>
                         <span class="portrait-submeta" id="portraitSubMeta">Lv. 100 · Party #1</span>
                         <a id="artOfPkmLink" class="art-link" href="https://www.artofpkm.com/pokemon" target="_blank" rel="noopener noreferrer">ArtOfPKM Ref ↗</a>
@@ -79,20 +74,20 @@
                   </div>
                 </div>
 
-                <div id="left-pane-boxes" class="dex-pane" aria-label="Party and 12 PC Storage Boxes">
+                <div id="left-pane-boxes" class="dex-pane" aria-label="Party and PC Storage Boxes">
                   <div class="tft-pane-header">
-                    <h2 class="tft-pane-title">BILL'S PC (246)</h2>
+                    <h2 class="tft-pane-title" id="boxesPaneTitle">BILL'S PC (286)</h2>
                     <div class="tft-header-actions">
                       <select id="boxesAddSpeciesSelect" class="boxes-add-select" aria-label="Choose Pokémon species to add"></select>
                       <button type="button" class="tft-mini-btn" id="boxesAddMonBtn">+ Add</button>
-                      <button type="button" class="tft-mini-btn" id="boxesLoad151Btn">All 151</button>
+                      <button type="button" class="tft-mini-btn" id="boxesLoadFullDexBtn">All 251</button>
                     </div>
                   </div>
                   <div class="boxes-selector-bar" id="boxesFilterBar"></div>
                   <div class="storage-cards-grid" id="boxesCardsGrid"></div>
                 </div>
 
-                <div id="left-pane-sram" class="dex-pane" aria-label="Global SRAM and Trainer Settings">
+                <div id="left-pane-sram" class="dex-pane" aria-label="Global Cartridge and Trainer Settings">
                   <div class="tft-pane-header">
                     <h2 class="tft-pane-title">CARTRIDGE &amp; TRAINER SETTINGS</h2>
                     <div class="tft-header-actions">
@@ -104,57 +99,72 @@
 
                   <div class="tft-settings-grid">
                     <div>
-                      <label class="tft-field-label" for="trainerNameInput"><span>TRAINER NAME</span><span class="tabular">0x2598</span></label>
-                      <input type="text" id="trainerNameInput" value="PLAYER" maxlength="7" autocomplete="off" spellcheck="false" />
-                    </div>
-                    <div>
-                      <label class="tft-field-label" for="trainerIdInput"><span>TRAINER ID</span><span class="tabular">16-bit BE</span></label>
-                      <input type="number" id="trainerIdInput" value="4919" min="0" max="65535" class="tabular" />
+                      <label class="tft-field-label" for="gameVersionSelect"><span>TARGET CARTRIDGE</span><span class="tabular" id="gameVersionHint">251 · 14B</span></label>
+                      <select id="gameVersionSelect">
+                        <option value="crystal" selected>Crystal · Gen 2 (All 251 · Stad. 2)</option>
+                        <option value="goldsilver">Gold / Silver · Gen 2 (All 251 · Stad. 2)</option>
+                        <option value="rby">Red / Blue / Yellow · Gen 1 (151 · Stad. 1&amp;2)</option>
+                      </select>
                     </div>
                     <div>
                       <label class="tft-field-label" for="fileNameInput"><span>OUTPUT FILENAME</span><span class="tabular">.sav</span></label>
                       <input type="text" id="fileNameInput" value="POKEMON.sav" maxlength="64" autocomplete="off" spellcheck="false" />
                     </div>
                     <div>
-                      <label class="tft-field-label" for="offsetModeSelect"><span>PARTY OFFSET MAP</span><span class="tabular" id="offsetModeHint">0x303C</span></label>
+                      <label class="tft-field-label" for="trainerNameInput"><span>TRAINER NAME</span><span class="tabular" id="trainerOffsetHint">0x200B</span></label>
+                      <input type="text" id="trainerNameInput" value="PLAYER" maxlength="7" autocomplete="off" spellcheck="false" />
+                    </div>
+                    <div>
+                      <label class="tft-field-label" for="trainerIdInput"><span>TRAINER ID</span><span class="tabular">16-bit BE</span></label>
+                      <input type="number" id="trainerIdInput" value="4919" min="0" max="65535" class="tabular" />
+                    </div>
+                    <div id="rbyOffsetModeWrap" class="settings-span-two">
+                      <label class="tft-field-label" for="offsetModeSelect"><span>GEN 1 RBY PARTY MAP</span><span class="tabular" id="offsetModeHint">0x303C</span></label>
                       <select id="offsetModeSelect">
-                        <option value="retail" selected>Retail + 12 Boxes (0x303C)</option>
-                        <option value="spec">Spec Party Map (0x302A)</option>
+                        <option value="retail" selected>Retail RBY + 12 PC Boxes (0x303C · Stadium 1 &amp; 2)</option>
+                        <option value="spec">Party-Only Spec Layout (0x302A)</option>
                       </select>
                     </div>
                   </div>
 
-                  <div class="tft-note-box">
-                    32,768-byte Game Boy Battery SRAM · Flag <strong>0x284C = 0x80</strong> initializes all 12 PC Storage Boxes for Pokémon Stadium 64. Live Bank 1, 2 &amp; 3 hex bytes are shown on the right Pokédex screen.
+                  <div class="tft-note-box" id="sramArchitectureNote">
+                    32KB GBC Crystal SRAM · Primary (0x2008) + Backup (0x1208) + 14 PC Boxes (286 slots) for Game Boy Color &amp; Pokémon Stadium 2.
                   </div>
                 </div>
 
-                <div id="left-pane-guide" class="dex-pane" aria-label="Pokémon Stadium 64 Setup Guide">
+                <div id="left-pane-guide" class="dex-pane" aria-label="Pokédex Controls and Button Guide">
                   <div class="tft-pane-header">
-                    <h2 class="tft-pane-title">STADIUM 64 &amp; MULTI-BOX GUIDE</h2>
+                    <h2 class="tft-pane-title">POKÉDEX BUTTONS &amp; KEYPAD MANUAL</h2>
                   </div>
                   <div class="tft-guide-scroll">
                     <article class="dex-guide-block">
-                      <h3>01. 246 Pokémon in One 32KB Save</h3>
+                      <h3>01. Left Hardware Controls &amp; Navigation</h3>
                       <p>
-                        Bank 1 stores 6 Party Pokémon (44B @ <code>0x2F34</code>) plus Current Box 1 (<code>0x30C0</code>). Bank 2 (<code>0x4000</code>) holds Boxes 1–6 and Bank 3 (<code>0x6000</code>) holds Boxes 7–12 (20 × 33B each).
+                        <strong>Portrait &amp; Red Bezel Dot:</strong> Click the Pokémon image or small red bezel dot to swap high-res art and 8-bit sprites.<br />
+                        <strong>SWAP Knob:</strong> Moves the selected Pokémon between your Active Party (1–6) and PC Storage Boxes (or pick an exact Box &amp; Slot on the <em>Stats</em> card).<br />
+                        <strong>DELETE &amp; CLONE Pills:</strong> <code>DELETE</code> removes the selected Pokémon; <code>CLONE</code> duplicates its exact level, moves, DVs, and EVs into an open slot.<br />
+                        <strong>D-Pad &amp; ◀ PREV / NEXT ▶:</strong> <code>▲/▼</code> and white <code>PREV/NEXT</code> step through your roster list; <code>◀/▶</code> cycles <em>Stats</em>, <em>Moves</em>, <em>DVs / EVs</em>, and <em>Info</em>.
                       </p>
-                      <code class="guide-code">6 Party + (12 Boxes × 20) = 246 Pokémon</code>
                     </article>
 
                     <article class="dex-guide-block">
-                      <h3>02. Selecting PC Boxes in Stadium 64</h3>
+                      <h3>02. Blue 10-Key Function Pad &amp; Export</h3>
                       <p>
-                        On the N64 team registration screen (Anything Goes, Poké Cup, Petit Cup, or Gym Leader Castle), press <strong>R</strong> or <strong>C-Right</strong> to flip through Party and Boxes 1–12!
+                        <strong>+ Add:</strong> Appends the next Pokédex species into an open slot.<br />
+                        <strong>Clone:</strong> Copies the active Pokémon and its custom build.<br />
+                        <strong>Swap Box:</strong> Toggles the active Pokémon between Party and Box.<br />
+                        <strong>Lv. 100 / Lv. 50:</strong> Sets every saved Pokémon to Lv. 100 (Anything Goes) or Lv. 50 (Poké Cup).<br />
+                        <strong>30 Favs / Full Dex / 6 Meta:</strong> Loads 30 family favorites, all 251 (Gen 2) or 151 (Gen 1) Pokémon, or a 6-slot tournament team.<br />
+                        <strong>Max Stats / Moveset:</strong> Maxes all DVs (15) &amp; Stat Exp (65,535) roster-wide, or loads competitive moves on the selected Pokémon.<br />
+                        <strong>EXPORT .SAV:</strong> Compiles and downloads your 32KB battery save.
                       </p>
-                      <code class="guide-code">0x284C = 0x80 (Boxes Initialized Flag)</code>
                     </article>
                   </div>
                 </div>
               </div>
 
               <div class="bezel-bottom-row">
-                <button type="button" class="bezel-red-btn" id="toggleArtStyleBtn" aria-label="Switch between Sugimori Artwork and Gen 1 Game Boy Sprite" title="Toggle Artwork / Gen 1 Sprite"></button>
+                <button type="button" class="bezel-red-btn" id="toggleArtStyleBtn" aria-label="Switch between Official Artwork and 8-bit Game Boy Sprite" title="Toggle Artwork / 8-bit Sprite"></button>
                 <div class="speaker-vents" aria-hidden="true">
                   <span></span><span></span><span></span><span></span>
                 </div>
@@ -166,22 +176,22 @@
 
               <div class="lcd-and-pills">
                 <div class="pill-switches">
-                  <button type="button" class="hw-pill-btn crimson" id="deleteSelectedBtn">DELETE</button>
-                  <button type="button" class="hw-pill-btn lime" id="cloneSelectedBtn">CLONE</button>
+                  <button type="button" class="hw-pill-btn crimson" id="deleteSelectedBtn" title="Remove selected Pokémon from save">DELETE</button>
+                  <button type="button" class="hw-pill-btn lime" id="cloneSelectedBtn" title="Duplicate selected Pokémon into an open slot">CLONE</button>
                 </div>
                 <div class="green-status-lcd" id="greenStatusLcd" role="status" aria-live="polite">
-                  <span class="lcd-line">TRAINER: PLAYER (ID 04919)</span>
-                  <span class="lcd-line">PARTY: 6/6 · PC BOXES: 24/240</span>
-                  <span class="lcd-line">BANK1 CHK: 0x00 · READY</span>
+                  <span class="lcd-line">CRYSTAL · PLAYER (ID 04919)</span>
+                  <span class="lcd-line">PARTY: 6/6 · PC BOXES: 24/280</span>
+                  <span class="lcd-line">CHK: 0x0000 · READY</span>
                 </div>
               </div>
 
               <div class="dpad-wrap" role="group" aria-label="Pokédex Directional Pad">
-                <button type="button" class="dpad-btn dpad-up" id="dpadUpBtn" aria-label="Previous Saved Pokémon">▲</button>
-                <button type="button" class="dpad-btn dpad-left" id="dpadLeftBtn" aria-label="Previous Detail Tab">◀</button>
+                <button type="button" class="dpad-btn dpad-up" id="dpadUpBtn" aria-label="Previous Saved Pokémon" title="Previous Pokémon">▲</button>
+                <button type="button" class="dpad-btn dpad-left" id="dpadLeftBtn" aria-label="Previous Detail Tab" title="Previous Detail Tab">◀</button>
                 <div class="dpad-btn dpad-center" aria-hidden="true">●</div>
-                <button type="button" class="dpad-btn dpad-right" id="dpadRightBtn" aria-label="Next Detail Tab">▶</button>
-                <button type="button" class="dpad-btn dpad-down" id="dpadDownBtn" aria-label="Next Saved Pokémon">▼</button>
+                <button type="button" class="dpad-btn dpad-right" id="dpadRightBtn" aria-label="Next Detail Tab" title="Next Detail Tab">▶</button>
+                <button type="button" class="dpad-btn dpad-down" id="dpadDownBtn" aria-label="Next Saved Pokémon" title="Next Pokémon">▼</button>
               </div>
             </div>
 
@@ -201,9 +211,9 @@
 
         <div class="pokedex-right-shell">
           <div class="pokedex-leaf pokedex-right-leaf">
-            <svg class="right-angle-trim" viewBox="0 0 520 74" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M 14,28 L 112,28 L 178,66 L 504,66" fill="none" stroke="#7d0f14" stroke-width="3" />
-              <path d="M 14,31 L 111,31 L 177,69 L 504,69" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.5" />
+            <svg class="right-angle-trim" viewBox="0 0 520 52" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M 10,12 L 138,12 L 198,42 L 508,42" fill="none" stroke="#6c0b10" stroke-width="3" />
+              <path d="M 10,15 L 137,15 L 197,45 L 508,45" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
             </svg>
 
             <div class="right-oled-screen">
@@ -213,7 +223,7 @@
                 </div>
 
                 <div class="roster-toolbar">
-                  <input type="text" id="rosterSearchInput" placeholder="Search name or #Dex..." aria-label="Search saved Pokémon" />
+                  <input type="text" id="rosterSearchInput" placeholder="Search #001–#251 or name..." aria-label="Search saved Pokémon" />
                   <select id="rosterFilterSelect" aria-label="Filter saved Pokémon by storage location">
                     <option value="all">All Saved</option>
                     <option value="party">Party (1–6)</option>
@@ -230,7 +240,7 @@
               </div>
 
               <div id="right-pane-sram" class="dex-pane">
-                <div class="oled-pane-title">LIVE 32KB SRAM HEX &amp; CHECKSUMS</div>
+                <div class="oled-pane-title" id="sramInspectorTitle">LIVE 32KB SRAM HEX &amp; CHECKSUMS</div>
                 <div class="oled-scroll-area">
                   <table class="inspector-table">
                     <thead>
@@ -246,19 +256,25 @@
               </div>
 
               <div id="right-pane-guide" class="dex-pane">
-                <div class="oled-pane-title">SUMMERCART64 &amp; EMULATOR DEPLOYMENT</div>
+                <div class="oled-pane-title">GAME BOY, GBC &amp; STADIUM 1 / 2 SAVES</div>
                 <div class="oled-scroll-area">
                   <article class="oled-guide-block">
-                    <h3>03. Exact ROM &amp; .SAV Filename Match</h3>
+                    <h3>03. Choosing Gen 1 (RBY) vs. Gen 2 (GSC)</h3>
                     <p>
-                      Rename your exported <code>.sav</code> file to match the exact case-sensitive base filename of your Red, Blue, or Yellow ROM on your SummerCart64 microSD card or N64 Transfer Pak plugin folder.
+                      In <strong>Settings</strong>, choose <strong>Crystal</strong> or <strong>Gold / Silver</strong> for all <strong>251 Pokémon</strong> (14 Boxes = 286 slots, works with GBC &amp; <em>Pokémon Stadium 2</em>), or <strong>Red / Blue / Yellow</strong> for Kanto <strong>#001–#151</strong> (12 Boxes = 246 slots, works with GB, <em>Stadium 1</em> &amp; <em>Stadium 2</em>).
                     </p>
-                    <code class="guide-code">Pokemon - Red Version (USA, Europe).gb<br />Pokemon - Red Version (USA, Europe).sav</code>
                   </article>
                   <article class="oled-guide-block">
-                    <h3>04. Stadium Cup Level Presets</h3>
+                    <h3>04. Game Boy Emulators &amp; Flashcarts</h3>
                     <p>
-                      Use the blue keypad below to switch your entire roster between <strong>All Lv. 100</strong> (Anything Goes) and <strong>All Lv. 50</strong> (Poké Cup), then press <strong>EXPORT .SAV</strong>!
+                      Rename your exported 32KB <code>.sav</code> to match your exact ROM filename (case-sensitive) and drop it into your emulator's <code>saves/</code> folder or EverDrive / Analogue Pocket SD card:
+                    </p>
+                    <code class="guide-code">Pokemon - Crystal Version (USA, Europe).gbc<br />Pokemon - Crystal Version (USA, Europe).sav<br />Pokemon - Red Version (USA, Europe).gb / .sav</code>
+                  </article>
+                  <article class="oled-guide-block">
+                    <h3>05. SummerCart64 &amp; Stadium PC Boxes</h3>
+                    <p>
+                      Copy both the ROM and matching <code>.sav</code> onto your SummerCart64 SD card (or N64 Transfer Pak plugin). On the Stadium 1 or Stadium 2 team registration screen, press <strong>R</strong> or <strong>C-Right</strong> to browse Party and PC Boxes 1–14!
                     </p>
                   </article>
                 </div>
@@ -266,16 +282,16 @@
             </div>
 
             <div class="blue-keypad-grid" role="group" aria-label="Pokédex Quick Function Keypad">
-              <button type="button" class="cyan-key-btn" data-key-action="add-mon">+ New Slot</button>
-              <button type="button" class="cyan-key-btn" data-key-action="clone-mon">Duplicate</button>
-              <button type="button" class="cyan-key-btn" data-key-action="swap-party-box">Party ⇄ Box</button>
-              <button type="button" class="cyan-key-btn" data-key-action="all-lv100">All Lv. 100</button>
-              <button type="button" class="cyan-key-btn" data-key-action="all-lv50">All Lv. 50 Cup</button>
-              <button type="button" class="cyan-key-btn" data-key-action="preset-kids30">30 Kid Pack</button>
-              <button type="button" class="cyan-key-btn" data-key-action="preset-all151">All 151 Dex</button>
-              <button type="button" class="cyan-key-btn" data-key-action="preset-ou6">6 Tourney OU</button>
-              <button type="button" class="cyan-key-btn" data-key-action="max-all-dvs">Max All Stats</button>
-              <button type="button" class="cyan-key-btn" data-key-action="meta-moves">Meta Moveset</button>
+              <button type="button" class="cyan-key-btn" data-key-action="add-mon" title="Add next Pokédex species to an open slot">+ Add</button>
+              <button type="button" class="cyan-key-btn" data-key-action="clone-mon" title="Duplicate selected Pokémon">Clone</button>
+              <button type="button" class="cyan-key-btn" data-key-action="swap-party-box" title="Move selected Pokémon between Party and PC Box">Swap Box</button>
+              <button type="button" class="cyan-key-btn" data-key-action="all-lv100" title="Set all saved Pokémon to Level 100">Lv. 100</button>
+              <button type="button" class="cyan-key-btn" data-key-action="all-lv50" title="Set all saved Pokémon to Level 50 (Poké Cup)">Lv. 50</button>
+              <button type="button" class="cyan-key-btn" data-key-action="preset-kids30" title="Load 30 Kanto &amp; Johto family favorites">30 Favs</button>
+              <button type="button" class="cyan-key-btn" data-key-action="preset-all151" title="Fill Party and PC Boxes with the complete Pokédex">Full Dex</button>
+              <button type="button" class="cyan-key-btn" data-key-action="preset-ou6" title="Load 6 competitive tournament Pokémon">6 Meta</button>
+              <button type="button" class="cyan-key-btn" data-key-action="max-all-dvs" title="Maximize 15 DVs and 65,535 Stat Exp on all Pokémon">Max Stats</button>
+              <button type="button" class="cyan-key-btn" data-key-action="meta-moves" title="Apply recommended competitive moveset to selected Pokémon">Moveset</button>
             </div>
 
             <div class="right-mid-controls">
