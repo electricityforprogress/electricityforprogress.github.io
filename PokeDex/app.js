@@ -2509,17 +2509,20 @@
       }
 
       const lcdEl = document.getElementById("greenStatusLcd");
+      const isOfflineNow = typeof navigator !== "undefined" && navigator.onLine === false;
       const thirdLine =
         state.lastNotice && state.lastNotice.message
           ? "STATUS: " + state.lastNotice.message
-          : inGen2
-            ? "CHK1: " + toHex(compiled.checksum1, 4) + " · CHK2: " + toHex(compiled.checksum2, 4) + " · 14 BOXES"
-            : "BANK1 CHK: " +
-              chkHex +
-              " · B2: " +
-              toHex(compiled.bank2Checksum, 2) +
-              " · B3: " +
-              toHex(compiled.bank3Checksum, 2);
+          : isOfflineNow
+            ? "OFFLINE MODE · CACHED POKÉDEX READY"
+            : inGen2
+              ? "CHK1: " + toHex(compiled.checksum1, 4) + " · CHK2: " + toHex(compiled.checksum2, 4) + " · 14 BOXES"
+              : "BANK1 CHK: " +
+                chkHex +
+                " · B2: " +
+                toHex(compiled.bank2Checksum, 2) +
+                " · B3: " +
+                toHex(compiled.bank3Checksum, 2);
 
       lcdEl.classList.toggle("is-error", Boolean(state.lastNotice && state.lastNotice.isError));
       lcdEl.innerHTML =
@@ -3418,6 +3421,106 @@
     });
   }
 
+  function setupPwaSupport() {
+    const settingsBtn = document.getElementById("installPwaBtn");
+    const hwBtn = document.getElementById("hwInstallPwaBtn");
+    let deferredInstallPrompt = null;
+
+    function checkStandalone() {
+      const mql = window.matchMedia ? window.matchMedia("(display-mode: standalone)") : null;
+      return Boolean((mql && mql.matches) || window.navigator.standalone === true);
+    }
+
+    const ua = String(window.navigator.userAgent || "").toLowerCase();
+    const iosPattern = new RegExp("iphone|ipad|ipod");
+    const isIosDevice =
+      iosPattern.test(ua) ||
+      (window.navigator.platform === "MacIntel" && Number(window.navigator.maxTouchPoints) > 1);
+
+    function syncInstallButtons() {
+      const installed = checkStandalone();
+      const canShow = !installed && (Boolean(deferredInstallPrompt) || isIosDevice);
+      if (settingsBtn) {
+        settingsBtn.hidden = !canShow;
+        settingsBtn.textContent = isIosDevice && !deferredInstallPrompt ? "iOS App" : "Install App";
+      }
+      if (hwBtn) {
+        hwBtn.hidden = !canShow;
+      }
+    }
+
+    function handleInstallClick() {
+      if (deferredInstallPrompt) {
+        const promptEvent = deferredInstallPrompt;
+        deferredInstallPrompt = null;
+        promptEvent.prompt();
+        if (promptEvent.userChoice && typeof promptEvent.userChoice.then === "function") {
+          promptEvent.userChoice.then(function (choice) {
+            if (choice && choice.outcome === "accepted") {
+              showBanner("Pokédex installed for full-screen offline play.", "APP INSTALLED", false);
+            }
+            syncInstallButtons();
+          });
+        } else {
+          syncInstallButtons();
+        }
+        return;
+      }
+      if (isIosDevice) {
+        switchMainTab("guide");
+        showBanner("iOS Full Screen: Tap Safari Share, then Add to Home Screen.", "ADD TO HOME", false);
+      }
+    }
+
+    if (settingsBtn) settingsBtn.addEventListener("click", handleInstallClick);
+    if (hwBtn) hwBtn.addEventListener("click", handleInstallClick);
+
+    window.addEventListener("beforeinstallprompt", function (ev) {
+      ev.preventDefault();
+      deferredInstallPrompt = ev;
+      syncInstallButtons();
+    });
+
+    window.addEventListener("appinstalled", function () {
+      deferredInstallPrompt = null;
+      syncInstallButtons();
+      showBanner("Pokédex installed to Home Screen.", "APP INSTALLED", false);
+    });
+
+    if (window.matchMedia) {
+      const displayMql = window.matchMedia("(display-mode: standalone)");
+      if (displayMql && typeof displayMql.addEventListener === "function") {
+        displayMql.addEventListener("change", syncInstallButtons);
+      }
+    }
+
+    window.addEventListener("online", function () {
+      if (state.lastNotice && state.lastNotice.metaText === "OFFLINE") {
+        state.lastNotice = { message: "", metaText: "", isError: false };
+      }
+      refreshSramTelemetry();
+    });
+
+    window.addEventListener("offline", function () {
+      showBanner("Offline Mode — Cached Pokédex & .SAV compiler active.", "OFFLINE", false);
+    });
+
+    syncInstallButtons();
+
+    if ("serviceWorker" in window.navigator) {
+      const registerWorker = function () {
+        window.navigator.serviceWorker.register("./sw.js").catch(function () {
+          return null;
+        });
+      };
+      if (document.readyState === "complete") {
+        registerWorker();
+      } else {
+        window.addEventListener("load", registerWorker);
+      }
+    }
+  }
+
   loadSavedState();
   normalizeRosterLocations();
   const verSelectInit = document.getElementById("gameVersionSelect");
@@ -3431,5 +3534,6 @@
   const initSp = initMon ? SPECIES_BY_ID.get(initMon.speciesId) : SPECIES_LIST[0];
   syncBoxesAddSpeciesPicker(initSp ? (initSp.dex % getMaxDex()) + 1 : 8);
   attachEventListeners();
+  setupPwaSupport();
   renderAll();
 })();

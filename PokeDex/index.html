@@ -2,13 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Gen 1 Pokémon SRAM Builder</title>
     <meta name="description" content="Standalone Generation 1 &amp; 2 (Red/Blue/Yellow &amp; Gold/Silver/Crystal) Pokédex and 32KB .sav creator supporting all 251 Pokémon for Game Boy, SummerCart64, and Pokémon Stadium 1 &amp; 2." />
+    <meta name="theme-color" content="#101318" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Pokédex" />
     <meta property="og:title" content="Gen 1 Pokémon SRAM Builder" />
     <meta property="og:description" content="Standalone Generation 1 &amp; 2 (Red/Blue/Yellow &amp; Gold/Silver/Crystal) Pokédex and 32KB .sav creator supporting all 251 Pokémon for Game Boy, SummerCart64, and Pokémon Stadium 1 &amp; 2." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="./icons/favicon-16.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Outfit:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
@@ -91,6 +100,7 @@
                   <div class="tft-pane-header">
                     <h2 class="tft-pane-title">CARTRIDGE &amp; TRAINER SETTINGS</h2>
                     <div class="tft-header-actions">
+                      <button type="button" class="tft-mini-btn pwa-install-btn" id="installPwaBtn" hidden>Install App</button>
                       <button type="button" class="tft-mini-btn" id="importSavBtn">Import .SAV</button>
                       <input type="file" id="importSavInput" accept=".sav,application/octet-stream" class="sr-only" tabindex="-1" aria-hidden="true" />
                       <button type="button" class="tft-mini-btn" id="resetDefaultRosterBtn">Reset 30</button>
@@ -178,6 +188,7 @@
                 <div class="pill-switches">
                   <button type="button" class="hw-pill-btn crimson" id="deleteSelectedBtn" title="Remove selected Pokémon from save">DELETE</button>
                   <button type="button" class="hw-pill-btn lime" id="cloneSelectedBtn" title="Duplicate selected Pokémon into an open slot">CLONE</button>
+                  <button type="button" class="hw-pill-btn cyan" id="hwInstallPwaBtn" hidden title="Install full-screen Pokédex app on iOS or Android">INSTALL</button>
                 </div>
                 <div class="green-status-lcd" id="greenStatusLcd" role="status" aria-live="polite">
                   <span class="lcd-line">CRYSTAL · PLAYER (ID 04919)</span>
@@ -275,6 +286,13 @@
                     <h3>05. SummerCart64 &amp; Stadium PC Boxes</h3>
                     <p>
                       Copy both the ROM and matching <code>.sav</code> onto your SummerCart64 SD card (or N64 Transfer Pak plugin). On the Stadium 1 or Stadium 2 team registration screen, press <strong>R</strong> or <strong>C-Right</strong> to browse Party and PC Boxes 1–14!
+                    </p>
+                  </article>
+                  <article class="oled-guide-block">
+                    <h3>06. Full-Screen App (iOS &amp; Android PWA)</h3>
+                    <p>
+                      <strong>iPhone &amp; iPad (Safari):</strong> Tap the <strong>Share</strong> button in Safari, then tap <strong>Add to Home Screen</strong>.<br />
+                      <strong>Android &amp; Chrome:</strong> Tap <strong>INSTALL</strong> on the Pokédex (or browser menu → <strong>Install app</strong>) for offline full-screen play.
                     </p>
                   </article>
                 </div>
