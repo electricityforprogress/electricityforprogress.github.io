@@ -17,6 +17,7 @@
   const Core = window.BioQuadCore;
 
   const BROKER_PRESETS = {
+    eforp: 'wss://mqtt.electricityforprogress.com',
     emqx: 'wss://broker.emqx.io:8084/mqtt',
     mosquitto: 'wss://test.mosquitto.org:8081/mqtt',
     hivemq: 'wss://broker.hivemq.com:8884/mqtt'
@@ -141,9 +142,9 @@
 
   class BioquadFeedsManager {
     constructor() {
-      this.brokerUrl = localStorage.getItem('bioquad_mqtt_url') || BROKER_PRESETS.emqx;
-      this.brokerUser = localStorage.getItem('bioquad_mqtt_user') || '';
-      this.brokerPass = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('bioquad_mqtt_pass') : '') || '';
+	  this.brokerUrl = localStorage.getItem('bioquad_mqtt_url') || BROKER_PRESETS.eforp;
+      this.brokerUser = localStorage.getItem('bioquad_mqtt_user') || 'biopub';
+      this.brokerPass = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('bioquad_mqtt_pass') : '') || 'Password123';
       this.clientId = 'bq_' + Math.random().toString(36).slice(2, 10);
       this.ws = null;
       this.emptyBytes = new Uint8Array(0);
@@ -1368,7 +1369,7 @@
             const thresh = synthParams ? (synthParams.threshold || 2.0) : 2.0;
 
             for (let s = 0; s < pulseSamples.length; s++) {
-              const rVal = 10000000 / pulseSamples[s];
+              const rVal = (Core && typeof Core.ticksToConductance === 'function') ? Core.ticksToConductance(pulseSamples[s]) : (1e6 / Math.max(100, (pulseSamples[s] / (240e6 * Math.LN2 * 4.7e-9)) - 3900));
               win.push(rVal);
               while (win.length > sampleWindow) win.shift();
 
