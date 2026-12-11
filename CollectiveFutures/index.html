@@ -198,21 +198,21 @@
                 <input type="password" id="hw-wifi-pass" class="pill-text-field" placeholder="WiFi Password" aria-label="ESP32 WiFi Password" autocomplete="new-password">
             </div>
 
-            <div class="hw-net-broker-row">
-                <input type="text" id="hw-mqtt-host" class="pill-text-field" value="test.mosquitto.org" placeholder="test.mosquitto.org or custom broker host" aria-label="ESP32 MQTT Broker Host" oninput="window.syncHwBrokerPresetHighlight && window.syncHwBrokerPresetHighlight()" style="flex: 1 1 190px; min-width: 150px; color: var(--cyan);">
+			<div class="hw-net-broker-row">
+                <input type="text" id="hw-mqtt-host" class="pill-text-field" value="mqtt.electricityforprogress.com" placeholder="mqtt.electricityforprogress.com or custom broker host" aria-label="ESP32 MQTT Broker Host" oninput="window.syncHwBrokerPresetHighlight && window.syncHwBrokerPresetHighlight()" style="flex: 1 1 190px; min-width: 150px; color: var(--cyan);">
                 <input type="number" id="hw-mqtt-port" class="pill-text-field hw-port-input" value="1883" min="1" max="65535" placeholder="1883" aria-label="ESP32 MQTT TCP Port">
                 <button type="button" id="btn-hw-mqtt-tls" class="stream-btn hw-pill-toggle" onclick="window.toggleHwMqttTls()" aria-pressed="false" style="min-height: 28px; padding: 3px 10px; font-size: 10px;">TLS</button>
-                <button type="button" id="btn-hw-mqtt-auth-toggle" class="stream-btn hw-pill-toggle" onclick="window.toggleHwMqttAuthRow()" aria-expanded="false" style="min-height: 28px; padding: 3px 10px; font-size: 10px;">AUTH</button>
+                <button type="button" id="btn-hw-mqtt-auth-toggle" class="stream-btn hw-pill-toggle is-on" onclick="window.toggleHwMqttAuthRow()" aria-expanded="false" style="min-height: 28px; padding: 3px 10px; font-size: 10px;">AUTH</button>
             </div>
 
             <div id="hw-mqtt-auth-row" class="hw-net-grid-two" style="display: none;">
-                <input type="text" id="hw-mqtt-user" class="pill-text-field" placeholder="MQTT Username (custom broker)" aria-label="ESP32 MQTT Username" autocomplete="off">
-                <input type="password" id="hw-mqtt-pass" class="pill-text-field" placeholder="MQTT Password (custom broker)" aria-label="ESP32 MQTT Password" autocomplete="new-password">
+                <input type="text" id="hw-mqtt-user" class="pill-text-field" value="biopub" placeholder="MQTT Username (custom broker)" aria-label="ESP32 MQTT Username" autocomplete="off">
+                <input type="password" id="hw-mqtt-pass" class="pill-text-field" value="Password123" placeholder="MQTT Password (custom broker)" aria-label="ESP32 MQTT Password" autocomplete="new-password">
             </div>
 
             <div class="hw-net-identity-row">
-                <input type="text" id="hw-mqtt-name" class="pill-text-field" value="ESP32 BioQuad" placeholder="Stream Name (e.g. Atrium Pod 1)" aria-label="ESP32 Stream Display Name" style="flex: 1 1 150px; min-width: 130px; color: #fff;">
-                <input type="text" id="hw-mqtt-id" class="pill-text-field" value="esp32-bioquad-01" placeholder="stream-id" aria-label="ESP32 Stream ID" style="flex: 0.85 1 130px; min-width: 115px; color: var(--text-muted);">
+                <input type="text" id="hw-mqtt-name" class="pill-text-field" value="ESP32 Biodata Test" placeholder="Stream Name (e.g. Atrium Pod 1)" aria-label="ESP32 Stream Display Name" style="flex: 1 1 150px; min-width: 130px; color: #fff;">
+                <input type="text" id="hw-mqtt-id" class="pill-text-field" value="esp32-biodata-tst" placeholder="stream-id" aria-label="ESP32 Stream ID" style="flex: 0.85 1 130px; min-width: 115px; color: var(--text-muted);">
                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                     <button type="button" id="btn-hw-net-read" class="stream-btn" onclick="window.requestHardwareNetStatus()" style="padding: 4px 11px;">READ</button>
                     <button type="button" id="btn-hw-net-save" class="stream-btn play-btn" onclick="window.saveHardwareNetConfig()" style="width: auto; padding: 4px 13px;">SAVE TO ESP32</button>
@@ -314,27 +314,28 @@
     <div class="workspace-card-body">
         <div class="feeds-top-split-grid">
             <!-- Section 1: Broker -->
-            <div class="portal-card">
-                <div class="portal-card-title">
-                    <span>BROKER</span>
-                    <div style="display: flex; flex-wrap: wrap; gap: 5px;">
-                        <button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://broker.emqx.io:8084/mqtt" onclick="window.selectMqttPreset('wss://broker.emqx.io:8084/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">EMQX</button>
-                        <button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://broker.hivemq.com:8884/mqtt" onclick="window.selectMqttPreset('wss://broker.hivemq.com:8884/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">HiveMQ</button>
-                        <button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://test.mosquitto.org:8081/mqtt" onclick="window.selectMqttPreset('wss://test.mosquitto.org:8081/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">Mosquitto</button>
-                    </div>
-                </div>
-
-                <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
-                    <input type="text" id="mqtt-broker-url-input" aria-label="MQTT Broker URL" value="wss://broker.emqx.io:8084/mqtt" placeholder="wss://broker.emqx.io:8084/mqtt"
+			<div class="portal-card">
+				<div class="portal-card-title">
+					<span>BROKER</span>
+					<div style="display: flex; flex-wrap: wrap; gap: 5px;">
+						<button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://mqtt.electricityforprogress.com" onclick="window.selectMqttPreset('wss://mqtt.electricityforprogress.com')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">E4P VM</button>
+						<button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://broker.emqx.io:8084/mqtt" onclick="window.selectMqttPreset('wss://broker.emqx.io:8084/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">EMQX</button>
+						<button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://broker.hivemq.com:8884/mqtt" onclick="window.selectMqttPreset('wss://broker.hivemq.com:8884/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">HiveMQ</button>
+						<button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://test.mosquitto.org:8081/mqtt" onclick="window.selectMqttPreset('wss://test.mosquitto.org:8081/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">Mosquitto</button>
+					</div>
+				</div>
+			
+				<div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                    <input type="text" id="mqtt-broker-url-input" aria-label="MQTT Broker URL" value="wss://mqtt.electricityforprogress.com" placeholder="wss://mqtt.electricityforprogress.com"
                         class="pill-text-field" style="flex: 1; min-width: 170px; color: var(--cyan);">
                     <button id="btn-mqtt-connect" type="button" class="stream-btn play-btn" onclick="window.handleMqttConnectClick()" style="width: auto; padding: 4px 14px;">Connect</button>
                     <button id="btn-mqtt-ping" type="button" class="stream-btn" onclick="window.handleMqttPingClick()" title="Send a live round-trip test packet through the MQTT broker" style="width: auto; padding: 4px 12px; color: var(--cyan); border-color: rgba(0,240,255,0.4);">Ping</button>
-                    <button id="btn-mqtt-auth-toggle" type="button" class="stream-btn hw-pill-toggle" onclick="window.toggleMqttAuthRow()" aria-expanded="false" style="width: auto; padding: 4px 10px; font-size: 10px;">Auth</button>
+                    <button id="btn-mqtt-auth-toggle" type="button" class="stream-btn hw-pill-toggle is-on" onclick="window.toggleMqttAuthRow()" aria-expanded="false" style="width: auto; padding: 4px 10px; font-size: 10px;">Auth</button>
                 </div>
 
                 <div id="mqtt-auth-row" class="hw-net-grid-two" style="display: none;">
-                    <input type="text" id="mqtt-broker-user-input" aria-label="MQTT Broker Username" placeholder="Broker Username (optional)" class="pill-text-field" autocomplete="off">
-                    <input type="password" id="mqtt-broker-pass-input" aria-label="MQTT Broker Password" placeholder="Broker Password (optional)" class="pill-text-field" autocomplete="new-password">
+                    <input type="text" id="mqtt-broker-user-input" aria-label="MQTT Broker Username" value="biopub" placeholder="Broker Username (optional)" class="pill-text-field" autocomplete="off">
+                    <input type="password" id="mqtt-broker-pass-input" aria-label="MQTT Broker Password" value="Password123" placeholder="Broker Password (optional)" class="pill-text-field" autocomplete="new-password">
                 </div>
 
                 <div id="mqtt-telemetry-strip" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #121720; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: #8b949e;">
@@ -354,11 +355,12 @@
                     <span id="mqtt-pub-status-badge" class="tabular-nums" style="font-size: 10px; color: #8b949e; text-transform: none;">Off</span>
                 </div>
 
-                <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+				<div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
                     <input type="text" id="mqtt-pub-name-input" aria-label="Broadcast Feed Name" placeholder="Feed name"
                         class="pill-text-field" style="flex: 1; min-width: 120px; color: #fff;">
                     <input type="text" id="mqtt-pub-id-input" aria-label="Broadcast Feed Topic" placeholder="feed-id"
                         class="pill-text-field" style="flex: 0.75; min-width: 100px; color: var(--text-muted);">
+                    <button type="button" class="stream-btn" onclick="window.randomizeBroadcastFeed()" title="Generate random feed name and ID" aria-label="Randomize Broadcast Feed" style="padding: 4px 9px;">↻</button>
                     <button id="btn-mqtt-publish-toggle" type="button" class="stream-btn rec-btn" onclick="window.handleMqttBroadcastToggle()" style="padding: 4px 12px;">
                         Broadcast
                     </button>
@@ -1147,7 +1149,71 @@
     </div>
 </div>
 
+<script>
+    (() => {
+        const ID_KEY = 'bioquad_pub_feed_id';
+        const NAME_KEY = 'bioquad_pub_feed_name';
+        const LEGACY_IDS = new Set(['', 'my-plant-rig-01', 'ipad-bioquad-01']);
+        const WORDS = ['Fern', 'Moss', 'Aloe', 'Sage', 'Ivy', 'Kelp', 'Pine', 'Reed', 'Lotus', 'Cedar', 'Flora', 'Spore'];
+
+        const makeRandomFeed = () => {
+            const buf = new Uint16Array(2);
+            if (window.crypto && crypto.getRandomValues) {
+                crypto.getRandomValues(buf);
+            } else {
+                buf[0] = Math.floor(Math.random() * 65536);
+                buf[1] = Math.floor(Math.random() * 65536);
+            }
+            const word = WORDS[buf[0] % WORDS.length];
+            const hex = buf[1].toString(16).padStart(4, '0').toUpperCase();
+            return {
+                name: `${word} ${hex}`,
+                id: `${word.toLowerCase()}-${hex.toLowerCase()}`
+            };
+        };
+
+        const applyFeed = (name, id) => {
+            try {
+                localStorage.setItem(NAME_KEY, name);
+                localStorage.setItem(ID_KEY, id);
+            } catch (_) {}
+            const nameEl = document.getElementById('mqtt-pub-name-input');
+            const idEl = document.getElementById('mqtt-pub-id-input');
+            if (nameEl) nameEl.value = name;
+            if (idEl) idEl.value = id;
+            if (window.bioquadFeeds) {
+                window.bioquadFeeds.publishName = name;
+                window.bioquadFeeds.publishFeedId = id;
+                if (typeof window.bioquadFeeds.emitUpdate === 'function') {
+                    window.bioquadFeeds.emitUpdate();
+                }
+            }
+        };
+
+        let savedId = '';
+        let savedName = '';
+        try {
+            savedId = (localStorage.getItem(ID_KEY) || '').trim();
+            savedName = (localStorage.getItem(NAME_KEY) || '').trim();
+        } catch (_) {}
+
+        if (LEGACY_IDS.has(savedId) || !savedName) {
+            const fresh = makeRandomFeed();
+            applyFeed(fresh.name, fresh.id);
+        } else {
+            applyFeed(savedName, savedId);
+        }
+
+        window.randomizeBroadcastFeed = () => {
+            const fresh = makeRandomFeed();
+            applyFeed(fresh.name, fresh.id);
+        };
+    })();
+</script>
+
 <!-- Core Engine Scripts (100% Pure Vanilla HTML/CSS/JS for Static GitHub Pages Deployment) -->
+<script src="./js/ios-midi-shim.js"></script>
+<script src="./js/ios-ble-shim.js"></script>
 <script src="./js/syncCore.js"></script>
 <script src="./js/globals.js"></script>
 <script src="./js/audioEngine.js"></script>
