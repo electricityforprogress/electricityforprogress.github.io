@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>bioQuad Stream</title>
-    <meta name="description" content="Multi-channel plant biodata sonification, real-time visualization, USB Serial and BLE hardware sync, MIDI synthesis, and synchronized MQTT cloud data streaming." />
-    <meta property="og:title" content="bioQuad Stream" />
-    <meta property="og:description" content="Multi-channel plant biodata sonification, real-time visualization, USB Serial and BLE hardware sync, MIDI synthesis, and synchronized MQTT cloud data streaming." />
+    <title>bioListener</title>
+    <meta name="description" content="Multi-channel plant biodata sonification, real-time visualization, USB Serial and BLE hardware sync, MIDI synthesis, and synchronized MQTT cloud plant streaming." />
+    <meta property="og:title" content="bioListener" />
+    <meta property="og:description" content="Multi-channel plant biodata sonification, real-time visualization, USB Serial and BLE hardware sync, MIDI synthesis, and synchronized MQTT cloud plant streaming." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="manifest" href="./manifest.json">
@@ -14,9 +14,9 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="bioQuad">
+    <meta name="apple-mobile-web-app-title" content="bioListener">
     <link rel="icon" href="./css/bioquad-icon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="./css/styles.css?v=33">
+    <link rel="stylesheet" href="./css/styles.css?v=34">
     <link rel="stylesheet" href="./css/flasher.css?v=1">
     <link href="https://fonts.googleapis.com/css2?family=VT323&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/dseg@0.46.0/css/dseg.css" rel="stylesheet">
@@ -25,8 +25,8 @@
 
 <div class="toolbar">
     <div class="brand-group">
-        <img src="./css/bioquad-icon.svg" style="width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border); box-shadow: 0 2px 6px rgba(0,0,0,0.5);" alt="bioQuad Stream">
-        <span class="bio-brand">bioQuad</span>
+        <img src="./css/bioquad-icon.svg" style="width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border); box-shadow: 0 2px 6px rgba(0,0,0,0.5);" alt="bioListener">
+        <span class="bio-brand">bioListener</span>
     </div>
 
     <div class="control-group right-controls">
@@ -50,32 +50,6 @@
             <span id="file-portal-indicator" style="display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #661111;"></span>
             <span id="file-portal-text">FILE</span>
         </button>
-
-        <!-- PRESETS DROPDOWN -->
-        <div class="dropdown-widget" id="presets-dropdown-widget">
-            <button id="btn-presets-dropdown" type="button" class="toolbar-pill-btn" onclick="window.toggleDropdownWidget(this.parentElement, event);">PRESETS</button>
-            <div class="dropdown-content preset-panel" style="min-width: 245px; padding: 12px; gap: 6px;" onclick="event.stopPropagation();">
-                <select id="preset-select" aria-label="Global Preset" onchange="loadPreset(this.value)" style="width: 100%;"><option value="">-- Select --</option></select>
-                <div style="display: flex; gap: 4px;">
-                    <button type="button" onclick="savePreset(false)" style="flex: 1;">SAVE</button>
-                    <button type="button" onclick="window.toggleGlobalNewPresetRow()" style="flex: 0 0 auto; width: 62px;">+ NEW</button>
-                </div>
-                <div id="global-new-preset-row" class="inline-new-preset-row" style="display: none;">
-                    <input type="text" id="new-preset-name-input" class="dropdown-text-input" placeholder="Preset name..." aria-label="New global preset name" onkeydown="if(event.key==='Enter'){event.preventDefault();savePreset(true);}else if(event.key==='Escape'){window.toggleGlobalNewPresetRow(false);}">
-                    <button type="button" class="inline-preset-confirm-btn" onclick="savePreset(true)">SAVE</button>
-                    <button type="button" class="inline-preset-cancel-btn" onclick="window.toggleGlobalNewPresetRow(false)" aria-label="Cancel new preset">✕</button>
-                </div>
-                <div style="display: flex; gap: 4px;">
-                    <button type="button" onclick="exportPresets()" style="flex: 1; font-size: 10px;">↓ EXPORT</button>
-                    <button type="button" onclick="document.getElementById('import-file').click()" style="flex: 1; font-size: 10px;">↑ IMPORT</button>
-                    <input type="file" id="import-file" style="display:none;" accept=".json" onchange="importPresets(event)">
-                </div>
-                <div style="display: flex; gap: 4px;">
-                    <button type="button" class="danger" onclick="deleteCurrentPreset()" style="flex: 1;">DELETE</button>
-                    <button type="button" class="danger" onclick="clearAllPresets()" style="flex: 0 0 auto; width: 60px;">ALL</button>
-                </div>
-            </div>
-        </div>
 
         <!-- SYNTH INSPECTOR TOGGLE -->
         <button id="toggle-synth-btn" type="button" class="toolbar-pill-btn" onclick="toggleSynthUI()" aria-label="Toggle Synthesizer">SYNTH</button>
@@ -303,39 +277,44 @@
 
 <!-- INLINE STREAM WORKSPACE CARD -->
 <div id="feeds-portal-modal" class="workspace-panel-card ui-hidden" style="display: none;">
-    <div class="workspace-card-header">
-        <div style="display: flex; align-items: center; gap: 8px;">
+    <div class="workspace-card-header stream-card-header">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span style="font-weight: 700; color: #fff; font-size: 12px; letter-spacing: 0.5px;">STREAM</span>
             <span style="color: #484f58;">·</span>
             <span id="mqtt-broker-status-badge" class="tabular-nums" style="font-size: 10px; color: var(--text-muted);">Standby</span>
         </div>
+        <div class="view-mode-segmented role-switcher-segmented" id="stream-role-switcher" role="group" aria-label="bioListener Role">
+            <button type="button" id="role-btn-listener" class="view-mode-btn role-btn active-view-mode" data-role="listener" onclick="window.handleRoleSwitch('listener')" aria-pressed="true" title="Listen to plant streams with custom synth voices (no raw /raw traffic)">LISTENER</button>
+            <button type="button" id="role-btn-subscriber" class="view-mode-btn role-btn" data-role="subscriber" onclick="window.handleRoleSwitch('subscriber')" aria-pressed="false" title="Receive full /raw plant telemetry to re-sonify threshold and window locally">SUBSCRIBER</button>
+            <button type="button" id="role-btn-publisher" class="view-mode-btn role-btn" data-role="publisher" onclick="window.handleRoleSwitch('publisher')" aria-pressed="false" title="Broadcast local plants while optionally listening to remote streams">PUBLISHER</button>
+        </div>
     </div>
 
     <div class="workspace-card-body">
-        <div class="feeds-top-split-grid">
+        <div class="feeds-top-split-grid" id="feeds-top-split-grid">
             <!-- Section 1: Broker -->
-			<div class="portal-card">
-				<div class="portal-card-title">
-					<span>BROKER</span>
-					<div style="display: flex; flex-wrap: wrap; gap: 5px;">
-						<button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://mqtt.electricityforprogress.com" onclick="window.selectMqttPreset('wss://mqtt.electricityforprogress.com')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">E4P VM</button>
-						<button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://broker.emqx.io:8084/mqtt" onclick="window.selectMqttPreset('wss://broker.emqx.io:8084/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">EMQX</button>
-						<button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://broker.hivemq.com:8884/mqtt" onclick="window.selectMqttPreset('wss://broker.hivemq.com:8884/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">HiveMQ</button>
-						<button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://test.mosquitto.org:8081/mqtt" onclick="window.selectMqttPreset('wss://test.mosquitto.org:8081/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">Mosquitto</button>
-					</div>
-				</div>
-			
-				<div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+            <div class="portal-card" id="mqtt-broker-card">
+                <div class="portal-card-title">
+                    <span>BROKER</span>
+                    <div style="display: flex; flex-wrap: wrap; gap: 5px;">
+                        <button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://mqtt.electricityforprogress.com" onclick="window.selectMqttPreset('wss://mqtt.electricityforprogress.com')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">E4P VM</button>
+                        <button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://broker.emqx.io:8084/mqtt" onclick="window.selectMqttPreset('wss://broker.emqx.io:8084/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">EMQX</button>
+                        <button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://broker.hivemq.com:8884/mqtt" onclick="window.selectMqttPreset('wss://broker.hivemq.com:8884/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">HiveMQ</button>
+                        <button type="button" class="stream-btn mqtt-preset-btn" data-preset-url="wss://test.mosquitto.org:8081/mqtt" onclick="window.selectMqttPreset('wss://test.mosquitto.org:8081/mqtt')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">Mosquitto</button>
+                    </div>
+                </div>
+
+                <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
                     <input type="text" id="mqtt-broker-url-input" aria-label="MQTT Broker URL" value="wss://mqtt.electricityforprogress.com" placeholder="wss://mqtt.electricityforprogress.com"
                         class="pill-text-field" style="flex: 1; min-width: 170px; color: var(--cyan);">
                     <button id="btn-mqtt-connect" type="button" class="stream-btn play-btn" onclick="window.handleMqttConnectClick()" style="width: auto; padding: 4px 14px;">Connect</button>
                     <button id="btn-mqtt-ping" type="button" class="stream-btn" onclick="window.handleMqttPingClick()" title="Send a live round-trip test packet through the MQTT broker" style="width: auto; padding: 4px 12px; color: var(--cyan); border-color: rgba(0,240,255,0.4);">Ping</button>
-                    <button id="btn-mqtt-auth-toggle" type="button" class="stream-btn hw-pill-toggle is-on" onclick="window.toggleMqttAuthRow()" aria-expanded="false" style="width: auto; padding: 4px 10px; font-size: 10px;">Auth</button>
+                    <button id="btn-mqtt-auth-toggle" type="button" class="stream-btn hw-pill-toggle" onclick="window.toggleMqttAuthRow()" aria-expanded="false" style="width: auto; padding: 4px 10px; font-size: 10px;">Auth</button>
                 </div>
 
                 <div id="mqtt-auth-row" class="hw-net-grid-two" style="display: none;">
-                    <input type="text" id="mqtt-broker-user-input" aria-label="MQTT Broker Username" value="biopub" placeholder="Broker Username (optional)" class="pill-text-field" autocomplete="off">
-                    <input type="password" id="mqtt-broker-pass-input" aria-label="MQTT Broker Password" value="Password123" placeholder="Broker Password (optional)" class="pill-text-field" autocomplete="new-password">
+                    <input type="text" id="mqtt-broker-user-input" aria-label="MQTT Broker Username" value="" placeholder="Broker Username (e.g. biolistener)" class="pill-text-field" autocomplete="off">
+                    <input type="password" id="mqtt-broker-pass-input" aria-label="MQTT Broker Password" value="" placeholder="Broker Password" class="pill-text-field" autocomplete="new-password">
                 </div>
 
                 <div id="mqtt-telemetry-strip" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #121720; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: #8b949e;">
@@ -348,22 +327,59 @@
                 </div>
             </div>
 
-            <!-- Section 2: Outgoing Broadcast Status per Channel -->
-            <div class="portal-card">
+            <!-- Section 2: Outgoing Broadcast & Botanical Metadata (visible in Publisher role) -->
+            <div class="portal-card" id="mqtt-broadcast-card" style="display: none;">
                 <div class="portal-card-title">
-                    <span>BROADCAST</span>
-                    <span id="mqtt-pub-status-badge" class="tabular-nums" style="font-size: 10px; color: #8b949e; text-transform: none;">Off</span>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span>BROADCAST</span>
+                        <span id="mqtt-pub-status-badge" class="tabular-nums" style="font-size: 10px; color: #8b949e; text-transform: none;">Off</span>
+                    </div>
+                    <button id="btn-pub-plants-toggle" type="button" class="stream-btn" onclick="window.togglePublisherPlantsDrawer()" aria-expanded="false" style="min-height: 22px; padding: 1px 9px; font-size: 9.5px;">PLANTS ▾</button>
                 </div>
 
-				<div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
                     <input type="text" id="mqtt-pub-name-input" aria-label="Broadcast Feed Name" placeholder="Feed name"
-                        class="pill-text-field" style="flex: 1; min-width: 120px; color: #fff;">
+                        class="pill-text-field" style="flex: 1; min-width: 120px; color: #fff;" onchange="window.handlePublisherInfoChange()">
                     <input type="text" id="mqtt-pub-id-input" aria-label="Broadcast Feed Topic" placeholder="feed-id"
                         class="pill-text-field" style="flex: 0.75; min-width: 100px; color: var(--text-muted);">
                     <button type="button" class="stream-btn" onclick="window.randomizeBroadcastFeed()" title="Generate random feed name and ID" aria-label="Randomize Broadcast Feed" style="padding: 4px 9px;">↻</button>
                     <button id="btn-mqtt-publish-toggle" type="button" class="stream-btn rec-btn" onclick="window.handleMqttBroadcastToggle()" style="padding: 4px 12px;">
                         Broadcast
                     </button>
+                </div>
+
+                <div class="hw-net-grid-two">
+                    <input type="text" id="mqtt-pub-location-input" aria-label="Feed Location" placeholder="Location (e.g. Philadelphia, PA · East Window)"
+                        class="pill-text-field" onchange="window.handlePublisherInfoChange()">
+                    <input type="text" id="mqtt-pub-notes-input" aria-label="Feed Notes" placeholder="Notes (e.g. Morning mist at 8am)"
+                        class="pill-text-field" onchange="window.handlePublisherInfoChange()">
+                </div>
+
+                <div id="mqtt-pub-plants-grid" class="pub-plants-grid" style="display: none;">
+                    <div class="pub-plant-row" data-ch="0">
+                        <span class="pub-plant-ch" style="color: #ff3333;">CH 1</span>
+                        <input type="text" id="pub-plant-name-0" class="pill-text-field pub-plant-inp" placeholder="Plant name" aria-label="CH 1 Plant Name" onchange="window.handlePublisherInfoChange()">
+                        <input type="text" id="pub-plant-species-0" class="pill-text-field pub-plant-inp" placeholder="Species (e.g. Monstera deliciosa)" aria-label="CH 1 Species" onchange="window.handlePublisherInfoChange()">
+                        <input type="text" id="pub-plant-type-0" class="pill-text-field pub-plant-inp pub-plant-type-inp" placeholder="Type" aria-label="CH 1 Plant Type" onchange="window.handlePublisherInfoChange()">
+                    </div>
+                    <div class="pub-plant-row" data-ch="1">
+                        <span class="pub-plant-ch" style="color: #39ff14;">CH 2</span>
+                        <input type="text" id="pub-plant-name-1" class="pill-text-field pub-plant-inp" placeholder="Plant name" aria-label="CH 2 Plant Name" onchange="window.handlePublisherInfoChange()">
+                        <input type="text" id="pub-plant-species-1" class="pill-text-field pub-plant-inp" placeholder="Species" aria-label="CH 2 Species" onchange="window.handlePublisherInfoChange()">
+                        <input type="text" id="pub-plant-type-1" class="pill-text-field pub-plant-inp pub-plant-type-inp" placeholder="Type" aria-label="CH 2 Plant Type" onchange="window.handlePublisherInfoChange()">
+                    </div>
+                    <div class="pub-plant-row" data-ch="2">
+                        <span class="pub-plant-ch" style="color: #33ccff;">CH 3</span>
+                        <input type="text" id="pub-plant-name-2" class="pill-text-field pub-plant-inp" placeholder="Plant name" aria-label="CH 3 Plant Name" onchange="window.handlePublisherInfoChange()">
+                        <input type="text" id="pub-plant-species-2" class="pill-text-field pub-plant-inp" placeholder="Species" aria-label="CH 3 Species" onchange="window.handlePublisherInfoChange()">
+                        <input type="text" id="pub-plant-type-2" class="pill-text-field pub-plant-inp pub-plant-type-inp" placeholder="Type" aria-label="CH 3 Plant Type" onchange="window.handlePublisherInfoChange()">
+                    </div>
+                    <div class="pub-plant-row" data-ch="3">
+                        <span class="pub-plant-ch" style="color: #b84dff;">CH 4</span>
+                        <input type="text" id="pub-plant-name-3" class="pill-text-field pub-plant-inp" placeholder="Plant name" aria-label="CH 4 Plant Name" onchange="window.handlePublisherInfoChange()">
+                        <input type="text" id="pub-plant-species-3" class="pill-text-field pub-plant-inp" placeholder="Species" aria-label="CH 4 Species" onchange="window.handlePublisherInfoChange()">
+                        <input type="text" id="pub-plant-type-3" class="pill-text-field pub-plant-inp pub-plant-type-inp" placeholder="Type" aria-label="CH 4 Plant Type" onchange="window.handlePublisherInfoChange()">
+                    </div>
                 </div>
 
                 <div id="mqtt-tx-channels-grid" class="tx-channels-pill-grid">
@@ -462,7 +478,7 @@
 
             <div class="session-filename-group" title="Session filename">
                 <label for="stream-session-name" style="font-size: 9px; color: #8b949e; font-weight: 700;">SESSION</label>
-                <input type="text" id="stream-session-name" class="session-filename-input" value="bioQuad_session" placeholder="session_filename" aria-label="Session Filename">
+                <input type="text" id="stream-session-name" class="session-filename-input" value="bioListener_session" placeholder="session_filename" aria-label="Session Filename">
                 <span id="session-name-saved-tag" style="display: none; font-size: 9px; color: var(--green); font-weight: 700;">SAVED</span>
                 <button id="btn-session-name-apply" type="button" class="stream-btn" onclick="window.applySessionFilename()" title="Update session filename" aria-label="Save Session Filename" style="min-height: 22px; padding: 1px 8px; font-size: 9.5px; color: var(--cyan);">SET</button>
                 <button id="btn-session-name-reset" type="button" class="stream-btn" onclick="window.resetSessionFilename()" title="Reset to fresh timestamp filename" aria-label="Reset Session Filename to Timestamp" style="min-height: 22px; padding: 1px 7px; font-size: 10px;">↻</button>
@@ -772,15 +788,20 @@
 
 <!-- SYNTH INSPECTOR (COLOR-CODED BY SELECTED CHANNEL FROM TOP CH 1–4 BAR) -->
 <div class="synth-inspector ui-hidden" id="synth-inspector" data-ch="0">
-    <!-- ACTIVE STREAM SYNTH AUTOMATION BAR (VISIBLE WHEN INSPECTED CHANNEL IS SUBSCRIBED TO A STREAM) -->
+    <!-- ACTIVE STREAM SPLIT LOCK BAR (VISIBLE WHEN INSPECTED CHANNEL IS ROUTED TO A STREAM) -->
     <div id="synth-feed-auto-bar" style="display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: #0d131a; border-bottom: 1px solid rgba(0, 240, 255, 0.25); border-radius: 8px 8px 0 0; padding: 6px 12px; font-size: 11px;">
-        <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+        <div style="display: flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap;">
             <span style="color: var(--cyan); font-weight: 700;">STREAM</span>
+            <span id="synth-feed-featured-badge" class="featured-badge-pill" style="display: none;">FEATURED</span>
             <span id="synth-feed-source-label" style="color: #fff; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">--</span>
+            <span id="synth-feed-botanical-label" style="color: var(--green); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
             <span id="synth-feed-patch-label" style="color: #8b949e; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
         </div>
-        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-            <button id="btn-synth-feed-auto" type="button" class="stream-btn" onclick="window.toggleActiveSynthFeedAuto()" aria-pressed="true" style="min-height: 24px; padding: 2px 10px; font-size: 10px; font-weight: 700;">AUTO</button>
+        <div class="split-lock-pills" style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
+            <span style="font-size: 9px; color: #6e7681; font-weight: 700; letter-spacing: 0.4px; margin-right: 2px;">SYNC</span>
+            <button id="btn-synth-sync-bio" type="button" class="stream-btn sync-lock-pill is-locked" onclick="window.toggleActiveSynthSync('bio')" aria-pressed="true" title="Toggle remote BIO note-engine sync (click to re-sync from publisher)">BIO</button>
+            <button id="btn-synth-sync-voice" type="button" class="stream-btn sync-lock-pill is-locked" onclick="window.toggleActiveSynthSync('voice')" aria-pressed="true" title="Toggle remote VOICE timbre sync (click to re-sync from publisher)">VOICE</button>
+            <button id="btn-synth-sync-wiggle" type="button" class="stream-btn sync-lock-pill is-locked" onclick="window.toggleActiveSynthSync('wiggle')" aria-pressed="true" title="Toggle remote WIGGLE CC sync (click to re-sync from publisher)">WIGGLE</button>
         </div>
     </div>
 
@@ -1076,6 +1097,85 @@
                 </div>
             </div>
         </div>
+
+        <!-- CARD 6: WIGGLE (CONTINUOUS BIODATA CC & SYNTH MODULATOR) -->
+        <div class="synth-module wiggle-module" id="card-wiggle" data-testid="card-wiggle">
+            <div class="module-header wiggle-header-row">
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <span class="wiggle-title">WIGGLE</span>
+                    <button id="btn-wiggle-enable" type="button" class="wiggle-mini-pill" onclick="window.toggleActiveWiggleEnable()" aria-pressed="false" title="Enable continuous biodata CC and synth modulation">OFF</button>
+                </div>
+                <div class="wiggle-header-controls">
+                    <label class="wiggle-cc-chip" title="Output MIDI CC Number (0-127)">
+                        <span>CC</span>
+                        <input type="number" id="ui-wiggle-cc" aria-label="Wiggle MIDI CC Number" min="0" max="127" value="74" onchange="window.updateActiveWiggleCC(this.value)">
+                    </label>
+                    <span id="ui-wiggle-cc-warn" class="wiggle-cc-warn" style="display: none;" title="CC 80-97, 102, 103 are reserved for ESP32 hardware parameter config">!</span>
+                    <button id="btn-wiggle-invert" type="button" class="wiggle-mini-pill" onclick="window.toggleActiveWiggleInvert()" aria-pressed="false" title="Invert Wiggle polarity">INV</button>
+                </div>
+            </div>
+
+            <div class="wiggle-card-body">
+                <div class="wiggle-main-col">
+                    <div class="wiggle-top-row">
+                        <select id="ui-wiggle-target" aria-label="Wiggle Synth Target" class="pill-select wiggle-target-select" onchange="window.updateActiveWiggleTarget(this.value)">
+                            <option value="off">MIDI CC Only</option>
+                            <optgroup label="Filter">
+                                <option value="filter.cutoff" selected>Filter Cutoff</option>
+                                <option value="filter.res">Filter Res</option>
+                            </optgroup>
+                            <optgroup label="Pitch LFO">
+                                <option value="pitchLfo.depth">Pitch LFO Depth</option>
+                                <option value="pitchLfo.rate">Pitch LFO Rate</option>
+                            </optgroup>
+                            <optgroup label="Filter LFO">
+                                <option value="filterLfo.depth">Filter LFO Depth</option>
+                                <option value="filterLfo.rate">Filter LFO Rate</option>
+                            </optgroup>
+                            <optgroup label="Amp LFO">
+                                <option value="ampLfo.depth">Amp LFO Depth</option>
+                                <option value="ampLfo.rate">Amp LFO Rate</option>
+                            </optgroup>
+                            <optgroup label="FX Sends">
+                                <option value="fx.drv">Drive Send</option>
+                                <option value="fx.dly">Delay Send</option>
+                                <option value="fx.rev">Reverb Send</option>
+                            </optgroup>
+                        </select>
+                        <div class="wiggle-live-pill" title="Current shaped CC output (0-127)">
+                            <div class="wiggle-meter-track">
+                                <div id="wiggle-cc-meter-fill" class="wiggle-meter-fill"></div>
+                                <div id="wiggle-cc-meter-marker" class="wiggle-meter-marker"></div>
+                            </div>
+                            <span id="ui-wiggle-val" class="tabular-nums wiggle-val-readout">OFF</span>
+                        </div>
+                    </div>
+
+                    <div class="dual-range-group">
+                        <div style="display: flex; justify-content: space-between; font-size: 9px; color: var(--text-muted); font-weight: bold; margin-bottom: 3px;">
+                            <span>CC RANGE</span>
+                            <span id="ui-wiggle-range-text" class="tabular-nums" style="color: #ccc;">0 ↔ 127</span>
+                        </div>
+                        <div class="dual-slider-track">
+                            <div class="dual-slider-fill" id="wiggle-range-fill"></div>
+                            <input type="range" id="ui-wiggle-min" aria-label="Minimum Wiggle CC" class="dual-slider-input" min="0" max="127" value="0">
+                            <input type="range" id="ui-wiggle-max" aria-label="Maximum Wiggle CC" class="dual-slider-input" min="0" max="127" value="127">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="divider"></div>
+
+                <div class="col-wrap" style="justify-content: center;" title="Wiggle Spring Smoothing (0% snappy, 100% dreamy)">
+                    <div class="control-area">
+                        <div class="knob-track" id="ui-wiggle-smooth-knob" data-param="smooth" data-group="wiggle" data-min="0" data-max="1" data-val="0.5">
+                            <div class="knob-dial"><div class="knob-indicator"></div></div>
+                        </div>
+                    </div>
+                    <div class="control-label">SMOOTH</div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -1143,7 +1243,7 @@
         <div style="font-size: 11px; color: #8b949e; line-height: 1.5;">
             1. Tap the <strong>Share</strong> button in Safari.<br>
             2. Scroll down and tap <strong>Add to Home Screen</strong>.<br>
-            3. bioQuad launches full screen with offline caching.
+            3. bioListener launches full screen with offline caching.
         </div>
         <button type="button" class="stream-btn play-btn" onclick="closeIOSPWAModal()" style="margin-top: 14px; width: 100%; justify-content: center; padding: 6px;">Got It</button>
     </div>
@@ -1151,8 +1251,10 @@
 
 <script>
     (() => {
-        const ID_KEY = 'bioquad_pub_feed_id';
-        const NAME_KEY = 'bioquad_pub_feed_name';
+        const ID_KEY = 'biolistener_pub_feed_id';
+        const NAME_KEY = 'biolistener_pub_feed_name';
+        const LEGACY_ID_KEY = 'bioquad_pub_feed_id';
+        const LEGACY_NAME_KEY = 'bioquad_pub_feed_name';
         const LEGACY_IDS = new Set(['', 'my-plant-rig-01', 'ipad-bioquad-01']);
         const WORDS = ['Fern', 'Moss', 'Aloe', 'Sage', 'Ivy', 'Kelp', 'Pine', 'Reed', 'Lotus', 'Cedar', 'Flora', 'Spore'];
 
@@ -1181,11 +1283,13 @@
             const idEl = document.getElementById('mqtt-pub-id-input');
             if (nameEl) nameEl.value = name;
             if (idEl) idEl.value = id;
-            if (window.bioquadFeeds) {
-                window.bioquadFeeds.publishName = name;
-                window.bioquadFeeds.publishFeedId = id;
-                if (typeof window.bioquadFeeds.emitUpdate === 'function') {
-                    window.bioquadFeeds.emitUpdate();
+            const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+            if (feeds) {
+                feeds.publishName = name;
+                feeds.publishFeedId = id;
+                if (feeds.publisherInfo) feeds.publisherInfo.name = name;
+                if (typeof feeds.emitUpdate === 'function') {
+                    feeds.emitUpdate();
                 }
             }
         };
@@ -1193,8 +1297,8 @@
         let savedId = '';
         let savedName = '';
         try {
-            savedId = (localStorage.getItem(ID_KEY) || '').trim();
-            savedName = (localStorage.getItem(NAME_KEY) || '').trim();
+            savedId = (localStorage.getItem(ID_KEY) || localStorage.getItem(LEGACY_ID_KEY) || '').trim();
+            savedName = (localStorage.getItem(NAME_KEY) || localStorage.getItem(LEGACY_NAME_KEY) || '').trim();
         } catch (_) {}
 
         if (LEGACY_IDS.has(savedId) || !savedName) {

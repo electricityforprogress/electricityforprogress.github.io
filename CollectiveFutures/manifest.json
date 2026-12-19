@@ -1,6 +1,6 @@
 {
-  "name": "bioQuad Stream",
-  "short_name": "bioQuad",
+  "name": "bioListener",
+  "short_name": "bioListener",
   "description": "Multi-channel galvanic plant biodata sonification visualizer, polyphonic modular synthesizer, USB/BLE/MQTT live telemetry sync, and universal time-series data streaming engine.",
   "start_url": "./",
   "display": "standalone",
