@@ -1506,7 +1506,8 @@
                     return Core.resolveBioRecordValue(rawVal, rawTicks, isBio, false);
                 }
                 if (isBio && rawTicks !== null && rawTicks !== undefined && rawTicks !== '' && Number(rawTicks) > 0) {
-                    return Math.max(0.1, 10000000 / Number(rawTicks));
+                    const rPlant = Math.max(100, (Number(rawTicks) / (240e6 * Math.LN2 * 4.7e-9)) - 3900);
+                    return Math.max(0.01, 1e6 / rPlant);
                 }
                 return rawVal;
             };
@@ -2263,13 +2264,14 @@
                         }
                     }
 
-                    if (window.bioquadFeeds && window.bioquadFeeds.isPublishing && this.mqttRawBatch && this.mqttRawBatch[chIdx] && this.mqttRawBatch[chIdx].length > 0) {
+                    const loopFeeds = window.bioListenerFeeds || window.bioquadFeeds;
+                    if (loopFeeds && loopFeeds.isPublishing && this.mqttRawBatch && this.mqttRawBatch[chIdx] && this.mqttRawBatch[chIdx].length > 0) {
                         const nowMs = Date.now();
                         if (nowMs - (this.mqttRawLastFlush ? this.mqttRawLastFlush[chIdx] : 0) >= 75) {
                             const batch = this.mqttRawBatch[chIdx].slice();
                             this.mqttRawBatch[chIdx].length = 0;
                             this.mqttRawLastFlush[chIdx] = nowMs;
-                            window.bioquadFeeds.broadcastTelemetryEvent({
+                            loopFeeds.broadcastTelemetryEvent({
                                 type: 'raw',
                                 ch: chIdx,
                                 p: batch,
@@ -2301,7 +2303,6 @@
         }
 
         processChannelRecord(chIdx, record, opts = {}) {
-            const CALIBRATION_FACTOR = 10000000;
             const Core = window.BioQuadCore;
             const nowMs = Date.now();
             const silent = Boolean(opts && opts.silent);
@@ -2313,17 +2314,23 @@
             const metricMeta = (feed && feed.metricMeta) ? feed.metricMeta : { isBiodata: true, unit: '\u00B5S', heading: 'ADMITTANCE' };
             const isBiodata = metricMeta.isBiodata !== false;
             const isMidiOnly = Boolean((feed && feed.isMidiOnly) || record.isMidiOnly);
+            const toUs = (t) => (Core && typeof Core.ticksToConductance === 'function')
+                ? Core.ticksToConductance(t)
+                : Math.max(0.01, 1e6 / Math.max(100, (t / (240e6 * Math.LN2 * 4.7e-9)) - 3900));
+            const toTicks = (g) => (Core && typeof Core.conductanceToTicks === 'function')
+                ? Core.conductanceToTicks(g)
+                : Math.max(1, Math.round(((1e6 / Math.max(0.01, g)) + 3900) * (240e6 * Math.LN2 * 4.7e-9)));
 
             const rVal = (Core && typeof Core.resolveBioRecordValue === 'function')
                 ? Core.resolveBioRecordValue(record.value, record.ticks, isBiodata, isMidiOnly)
                 : (() => {
                     const num = Number(record.value);
                     if (!isBiodata || isMidiOnly) return isFinite(num) ? num : 0;
-                    if (record.ticks && Number(record.ticks) > 0) return Math.max(0.1, CALIBRATION_FACTOR / Number(record.ticks));
-                    if (!isFinite(num)) return 0.1;
+                    if (record.ticks && Number(record.ticks) > 0) return toUs(Number(record.ticks));
+                    if (!isFinite(num)) return 0.01;
                     let v = Math.abs(num);
-                    if (v < 0.1) v = 0.1;
-                    if (v > 10000) v = CALIBRATION_FACTOR / v;
+                    if (v < 0.01) v = 0.01;
+                    if (v > 10000) v = toUs(v);
                     return v;
                 })();
             if (!isFinite(rVal)) return;
@@ -2343,19 +2350,24 @@
             }
 
             const ticks = isBiodata
-                ? (Number(record.ticks) > 0 ? Math.round(Number(record.ticks)) : Math.round(CALIBRATION_FACTOR / Math.max(0.1, rVal)))
+                ? (Number(record.ticks) > 0 ? Math.round(Number(record.ticks)) : toTicks(Math.max(0.01, rVal)))
                 : (Number(record.ticks) || 0);
 
-            if (!silent && window.bioquadFeeds && window.bioquadFeeds.isPublishing) {
+            const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+            if (!silent && !isMidiOnly && rVal > 0 && feeds && typeof feeds.pushLocalConductanceForWiggle === 'function') {
+                feeds.pushLocalConductanceForWiggle(chIdx, rVal);
+            }
+
+            if (!silent && feeds && feeds.isPublishing) {
                 if (!this.mqttRawBatch) this.mqttRawBatch = [[], [], [], []];
                 if (!this.mqttRawLastFlush) this.mqttRawLastFlush = [0, 0, 0, 0];
-                const mqttTicks = ticks > 0 ? ticks : Math.round(CALIBRATION_FACTOR / Math.max(0.1, Math.abs(rVal)));
+                const mqttTicks = ticks > 0 ? ticks : toTicks(Math.max(0.01, Math.abs(rVal)));
                 this.mqttRawBatch[chIdx].push(mqttTicks);
                 if (this.mqttRawBatch[chIdx].length >= 4 || (nowMs - this.mqttRawLastFlush[chIdx]) >= 75) {
                     const batch = this.mqttRawBatch[chIdx].slice();
                     this.mqttRawBatch[chIdx].length = 0;
                     this.mqttRawLastFlush[chIdx] = nowMs;
-                    window.bioquadFeeds.broadcastTelemetryEvent({
+                    feeds.broadcastTelemetryEvent({
                         type: 'raw',
                         ch: chIdx,
                         p: batch,
@@ -2705,7 +2717,9 @@
                     const rawCond = parseFloat(r.conductance_uS !== undefined ? r.conductance_uS : (r.value || 50));
                     const val = (Core && typeof Core.resolveBioRecordValue === 'function')
                         ? Core.resolveBioRecordValue(rawCond, r.ticks, !isMidiRow, isMidiRow)
-                        : ((!isMidiRow && r.ticks && Number(r.ticks) > 0) ? Math.max(0.1, 10000000 / Number(r.ticks)) : rawCond);
+                        : ((!isMidiRow && r.ticks && Number(r.ticks) > 0)
+                            ? Math.max(0.01, 1e6 / Math.max(100, (Number(r.ticks) / (240e6 * Math.LN2 * 4.7e-9)) - 3900))
+                            : rawCond);
                     if (!isNaN(val) && isFinite(val)) {
                         const rawT = r.timestamp_ms || (r.timestamp ? Date.parse(r.timestamp) : null);
                         const noteRaw = (r.note !== null && r.note !== undefined && r.note !== '') ? parseInt(r.note) : (r.note_event ? parseInt(r.note_event) : null);
@@ -3568,7 +3582,10 @@
         recordRaw(chIdx, ticksArray) {
             if (!this.isRecording || this.isPaused || !Array.isArray(ticksArray)) return;
 
-            const CALIBRATION_FACTOR = 10000000;
+            const Core = window.BioQuadCore;
+            const convertTicks = (Core && typeof Core.ticksToConductance === 'function')
+                ? (t) => Core.ticksToConductance(t)
+                : (t) => Math.max(0.01, 1e6 / Math.max(100, (t / (240e6 * Math.LN2 * 4.7e-9)) - 3900));
             const now = Date.now();
             const sensorId = `CH_${chIdx + 1}_Sensor`;
 
@@ -3581,8 +3598,8 @@
             // Push points into the active chunk buffer (no 50k cap, no Array.shift)
             for (let i = 0; i < count; i++) {
                 const rawTicks = ticksArray[i];
-                let rVal = rawTicks > 0 ? (CALIBRATION_FACTOR / rawTicks) : 0;
-                rVal = Math.max(0.1, parseFloat(rVal.toFixed(5)));
+                let rVal = rawTicks > 0 ? convertTicks(rawTicks) : 0;
+                rVal = Math.max(0.01, parseFloat(rVal.toFixed(5)));
                 this.latestChannelValues[chIdx] = rVal;
 
                 this.totalPointsRecorded = (this.totalPointsRecorded || 0) + 1;

@@ -73,6 +73,21 @@ window.initBioQuadApp = function() {
     if (typeof window.refreshHardwareStatusUI === 'function') {
         window.refreshHardwareStatusUI();
     }
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+    if (feeds && typeof feeds.getChannelWiggleConfig === 'function' && window.synthChannels) {
+        for (let ch = 0; ch < 4; ch++) {
+            if (window.synthChannels[ch] && window.synthChannels[ch].params) {
+                if (window.synthChannels[ch].params.wiggle) {
+                    feeds.setChannelWiggleConfig(ch, window.synthChannels[ch].params.wiggle, { fromRemote: true, syncHardware: false });
+                } else {
+                    window.synthChannels[ch].params.wiggle = feeds.getChannelWiggleConfig(ch);
+                }
+            }
+        }
+    }
+    if (typeof window.syncChannelRoleLocks === 'function') {
+        window.syncChannelRoleLocks();
+    }
     requestAnimationFrame(renderLoop);
 
     // Unlock Web Audio context on first user gesture
@@ -87,9 +102,10 @@ window.initBioQuadApp = function() {
     // Optional ?autostart=1 query param for instant active UTC botanical feed preview
     try {
         const params = new URLSearchParams(window.location.search);
-        if (params.get('autostart') === '1' && window.bioquadFeeds) {
-            window.bioquadFeeds.assignRoute(0, 'utc-monstera-deliciosa', 0);
-            window.bioquadFeeds.assignRoute(1, 'utc-mycelium-log', 0);
+        const autoFeeds = window.bioListenerFeeds || window.bioquadFeeds;
+        if (params.get('autostart') === '1' && autoFeeds) {
+            autoFeeds.assignRoute(0, 'utc-monstera-deliciosa', 0);
+            autoFeeds.assignRoute(1, 'utc-mycelium-log', 0);
         }
     } catch (e) {}
 };

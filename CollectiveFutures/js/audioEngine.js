@@ -765,11 +765,19 @@ class PolyChannel {
         Object.values(this.lfos).forEach(lfo => { lfo.osc.connect(lfo.gain); lfo.osc.start(); });
         this.lfos.amp.gain.connect(this.ampLfoNode.gain);
 
+        // Click-free channel-level filter cutoff wiggle offset (summed natively into voice.vcf.detune in cents,
+        // avoiding any collision with per-voice filterEnv ramps on vcf.frequency)
+        this.wiggleFilterOffset = window.audioCtx.createConstantSource();
+        this.wiggleFilterOffset.offset.value = 0;
+        this.wiggleFilterOffset.start();
+        this._activeWiggleTarget = 'off';
+
         this.voices = [];
         for (let i = 0; i < 8; i++) {
             let voice = new SynthVoice(this.voiceMix);
             this.lfos.pitch.gain.connect(voice.sources.osc1.detuneNode);
             this.lfos.filter.gain.connect(voice.vcf.detune);
+            this.wiggleFilterOffset.connect(voice.vcf.detune);
             this.voices.push(voice);
         }
         this.applyParams();
@@ -862,6 +870,120 @@ class PolyChannel {
         this.voices.forEach(v => v.applySourceParams(p));
     }
 
+    restoreWiggleTarget(prevTarget) {
+        if (!window.audioCtx || !prevTarget || prevTarget === 'off') return;
+        const now = window.audioCtx.currentTime;
+        if (prevTarget === 'filter.cutoff') {
+            if (this.wiggleFilterOffset && this.wiggleFilterOffset.offset) {
+                this.wiggleFilterOffset.offset.setTargetAtTime(0, now, 0.02);
+            }
+            return;
+        }
+        // Cleanly restore all other Web Audio targets from untouched base params
+        this.applyParams();
+    }
+
+    applyWiggleFrame(frame) {
+        if (!window.audioCtx) return;
+        const now = window.audioCtx.currentTime;
+        const rawTarget = (frame && frame.target) ? String(frame.target).trim() : 'off';
+        const aliasMap = {
+            'pitch.lfo.depth': 'pitchLfo.depth',
+            'pitch.lfo.rate': 'pitchLfo.rate',
+            'filter.lfo.depth': 'filterLfo.depth',
+            'filter.lfo.rate': 'filterLfo.rate',
+            'amp.lfo.depth': 'ampLfo.depth',
+            'amp.lfo.rate': 'ampLfo.rate',
+            'lfo.depth': 'filterLfo.depth',
+            'lfo.rate': 'filterLfo.rate'
+        };
+        const target = aliasMap[rawTarget] || rawTarget;
+        const prevTarget = this._activeWiggleTarget || 'off';
+
+        if (!frame || !frame.enabled || target === 'off') {
+            if (prevTarget !== 'off') {
+                this.restoreWiggleTarget(prevTarget);
+                this._activeWiggleTarget = 'off';
+            }
+            return;
+        }
+
+        if (prevTarget !== 'off' && prevTarget !== target) {
+            this.restoreWiggleTarget(prevTarget);
+        }
+        this._activeWiggleTarget = target;
+
+        const p = this.params || {};
+        const shaped = Math.max(0, Math.min(1, Number.isFinite(Number(frame.shapedUnit)) ? Number(frame.shapedUnit) : 0.5));
+        const bipolar = (shaped - 0.5) * 2.0; // -1.0 .. +1.0 centered at baseline 0.5
+        const tc = 0.016; // Smooth 16ms time constant (~60fps)
+
+        if (target === 'filter.cutoff') {
+            if (this.wiggleFilterOffset && this.wiggleFilterOffset.offset) {
+                const centsOffset = bipolar * 2400; // +-2 octaves around base cutoff + filterEnv
+                this.wiggleFilterOffset.offset.setTargetAtTime(centsOffset, now, tc);
+            }
+            return;
+        }
+
+        if (target === 'filter.res') {
+            const baseRes = Math.max(0, Math.min(18, Number(p.filter && p.filter.res) || 0));
+            const modRes = Math.max(0, Math.min(18, baseRes + bipolar * 8.0));
+            for (let i = 0; i < this.voices.length; i++) {
+                this.voices[i].vcf.Q.setTargetAtTime(modRes, now, tc);
+            }
+            return;
+        }
+
+        const lfoMatch = target.match(/^(pitch|filter|amp)Lfo\.(depth|rate)$/);
+        if (lfoMatch) {
+            const lfoKey = lfoMatch[1];
+            const prop = lfoMatch[2];
+            const paramKey = `${lfoKey}Lfo`;
+            const lfoObj = this.lfos && this.lfos[lfoKey];
+            const cfg = p[paramKey];
+            if (!lfoObj || !cfg) return;
+
+            if (prop === 'depth') {
+                if (cfg.shape === 'random') return;
+                const depthMult = lfoKey === 'pitch' ? 200 : (lfoKey === 'filter' ? 2000 : 0.5);
+                const baseDepth = Math.max(0, Math.min(1, Number(cfg.depth) || 0));
+                const modDepth = Math.max(0, Math.min(1, baseDepth + bipolar * 0.5));
+                lfoObj.gain.gain.setTargetAtTime(modDepth * depthMult, now, tc);
+                if (lfoKey === 'amp' && this.ampLfoNode) {
+                    this.ampLfoNode.gain.setTargetAtTime(Math.max(0, 1.0 - (modDepth * 0.5)), now, tc);
+                }
+            } else if (prop === 'rate') {
+                const baseRate = Math.max(0.01, Math.min(60, Number(cfg.rate) || 1.0));
+                const modRate = Math.max(0.01, Math.min(60, baseRate * Math.pow(2, bipolar * 2.0)));
+                lfoObj.osc.frequency.setTargetAtTime(modRate, now, tc);
+            }
+            return;
+        }
+
+        if (target === 'fx.drv') {
+            const baseDrv = Math.max(0, Math.min(1, Number(p.fx && p.fx.drv) || 0));
+            const drvLvl = Math.max(0, Math.min(2, Number(p.fx && p.fx.drvLvl !== undefined ? p.fx.drvLvl : 1.0)));
+            const modDrv = Math.max(0, Math.min(1, baseDrv + bipolar * 0.5));
+            this.distOut.gain.setTargetAtTime(modDrv * drvLvl, now, 0.02);
+            this.dryOut.gain.setTargetAtTime(Math.max(0, 1.0 - modDrv), now, 0.02);
+            return;
+        }
+
+        if (target === 'fx.dly') {
+            const baseDly = Math.max(0, Math.min(1, Number(p.fx && p.fx.dly) || 0));
+            const modDly = Math.max(0, Math.min(1, baseDly + bipolar * 0.5));
+            this.sends.dly.gain.setTargetAtTime(modDly, now, 0.02);
+            return;
+        }
+
+        if (target === 'fx.rev') {
+            const baseRev = Math.max(0, Math.min(1, Number(p.fx && p.fx.rev) || 0));
+            const modRev = Math.max(0, Math.min(1, baseRev + bipolar * 0.5));
+            this.sends.rev.gain.setTargetAtTime(modRev, now, 0.02);
+        }
+    }
+
     play(pitch, velocity, durationMs, scheduleTime) {
         if (!window.audioCtx) return false;
         const safePitch = Math.max(0, Math.min(127, Math.round(Number.isFinite(Number(pitch)) ? Number(pitch) : 60)));
@@ -946,3 +1068,11 @@ class PolyChannel {
         return true;
     }
 }
+
+window.applyWiggleToSynth = function(ch, frame) {
+    const idx = parseInt(ch, 10);
+    if (isNaN(idx) || idx < 0 || idx > 3) return false;
+    if (!window.synthChannels || !window.synthChannels[idx]) return false;
+    window.synthChannels[idx].applyWiggleFrame(frame);
+    return true;
+};

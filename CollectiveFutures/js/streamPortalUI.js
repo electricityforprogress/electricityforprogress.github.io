@@ -1,5 +1,5 @@
 /**
- * bioQuad Stream - Pure Vanilla Data Stream, Saved Sessions & Cloud Feeds UI Controller
+ * bioListener - Pure Vanilla Data Stream, Saved Sessions & Cloud Feeds UI Controller
  * Runs directly in the browser without React, Tailwind, or external runtime libraries.
  * Designed for real-time performance & static GitHub Pages deployment.
  */
@@ -49,6 +49,10 @@
 
   function $(id) {
     return document.getElementById(id);
+  }
+
+  function getFeedsMgr() {
+    return window.bioListenerFeeds || window.bioquadFeeds || null;
   }
 
   function escapeHtml(str) {
@@ -200,7 +204,7 @@
     }
 
     // Sync Cloud Feeds Toolbar Pill & Channel Feed Badges (zero-allocation O(1) reads)
-    const feedsMgr = window.bioquadFeeds;
+    const feedsMgr = getFeedsMgr();
     if (feedsMgr) {
       const activeRouteCount = typeof feedsMgr.getActiveRouteCount === 'function'
         ? feedsMgr.getActiveRouteCount()
@@ -226,10 +230,12 @@
             const meta = typeof feedsMgr.getFeedById === 'function'
               ? feedsMgr.getFeedById(route.feedId)
               : (feedsMgr.feeds ? feedsMgr.feeds.get(route.feedId) : null);
-            const shortName = meta ? meta.name : route.feedId;
-            const streamNum = (route.remoteCh || 0) + 1;
-            const modeTag = route.followPatch === false ? 'CUSTOM' : 'AUTO';
-            const nextBadge = `${shortName} · S${streamNum} · ${modeTag}`;
+            const rCh = route.remoteCh || 0;
+            const plantObj = (meta && meta.config && Array.isArray(meta.config.plants)) ? meta.config.plants[rCh] : null;
+            const shortName = (plantObj && (plantObj.name || plantObj.species)) || (meta ? meta.name : route.feedId);
+            const streamNum = rCh + 1;
+            const allSynced = route.syncBio !== false && route.syncVoice !== false;
+            const nextBadge = allSynced ? `${shortName} · S${streamNum}` : `${shortName} · S${streamNum} · CUSTOM`;
             if (badge.textContent !== nextBadge) badge.textContent = nextBadge;
             if (badge.style.display !== 'inline-flex') badge.style.display = 'inline-flex';
           } else if (badge.style.display !== 'none') {
@@ -241,9 +247,16 @@
     }
   }
 
+  function applySyncPillStyle(el, isLocked) {
+    if (!el) return;
+    el.classList.toggle('is-locked', Boolean(isLocked));
+    el.classList.toggle('is-custom', !isLocked);
+    el.setAttribute('aria-pressed', isLocked ? 'true' : 'false');
+  }
+
   function updateSynthFeedAutoBar(fStateOverride = null) {
     const bar = $('synth-feed-auto-bar');
-    const feedsMgr = window.bioquadFeeds;
+    const feedsMgr = getFeedsMgr();
     if (!bar || !feedsMgr) return;
     const activeCh = typeof window.activeSynthIndex === 'number' ? window.activeSynthIndex : 0;
     const routes = fStateOverride ? fStateOverride.channelRoutes : (feedsMgr.channelRoutes || []);
@@ -257,18 +270,44 @@
     const feed = fStateOverride
       ? fStateOverride.feeds.find(f => f.feedId === route.feedId)
       : (typeof feedsMgr.getFeedById === 'function' ? feedsMgr.getFeedById(route.feedId) : null);
-    const feedName = feed ? (feed.name || feed.feedId) : route.feedId;
-    const streamNum = (route.remoteCh || 0) + 1;
-    const isAuto = route.followPatch !== false;
-    const patchObj = feed && Array.isArray(feed.patches) ? feed.patches[route.remoteCh || 0] : null;
-    const patchSummary = (patchObj && window.BioQuadCore && window.BioQuadCore.summarizePatch)
-      ? window.BioQuadCore.summarizePatch(patchObj)
-      : (patchObj && patchObj.patchName ? patchObj.patchName : '');
+    const rCh = route.remoteCh || 0;
+    const feedName = (feed && feed.config && feed.config.info && feed.config.info.name)
+      || (feed ? (feed.name || feed.feedId) : route.feedId);
+    const streamNum = rCh + 1;
+    const isFeatured = Boolean(route.namespace === 'featured' || (feed && feed.namespace === 'featured'));
+
+    const plantObj = (feed && feed.config && Array.isArray(feed.config.plants)) ? feed.config.plants[rCh] : null;
+    const locStr = (feed && feed.config && feed.config.info && feed.config.info.location) || (feed && feed.location) || '';
+    const botParts = [];
+    if (plantObj) {
+      const pTitle = [plantObj.species, plantObj.name, plantObj.type].filter(Boolean).slice(0, 2).join(' · ');
+      if (pTitle) botParts.push(pTitle);
+    } else if (feed && (feed.plantSummary || feed.species)) {
+      botParts.push(feed.plantSummary || feed.species);
+    }
+    if (locStr) botParts.push(locStr);
+    const botSummary = botParts.join(' · ');
+
+    const voiceObj = (feed && feed.config && Array.isArray(feed.config.voice)) ? feed.config.voice[rCh] : null;
+    const patchObj = feed && Array.isArray(feed.patches) ? feed.patches[rCh] : null;
+    const Core = window.BioListenerCore || window.BioQuadCore;
+    const patchSummary = (patchObj && Core && Core.summarizePatch)
+      ? Core.summarizePatch(patchObj)
+      : (voiceObj && voiceObj.preset ? voiceObj.preset : (patchObj && patchObj.patchName ? patchObj.patchName : ''));
 
     if (bar.style.display !== 'flex') bar.style.display = 'flex';
+
+    const featEl = $('synth-feed-featured-badge');
+    if (featEl) featEl.style.display = isFeatured ? 'inline-flex' : 'none';
+
     const srcEl = $('synth-feed-source-label');
     const nextSrcText = `CH ${activeCh + 1} ← ${feedName} · S${streamNum}`;
     if (srcEl && srcEl.textContent !== nextSrcText) srcEl.textContent = nextSrcText;
+
+    const botEl = $('synth-feed-botanical-label');
+    if (botEl && botEl.textContent !== botSummary) {
+      botEl.textContent = botSummary;
+    }
 
     const patchEl = $('synth-feed-patch-label');
     const nextPatchText = patchSummary ? `(${patchSummary})` : '';
@@ -276,32 +315,48 @@
       patchEl.textContent = nextPatchText;
     }
 
-    const btn = $('btn-synth-feed-auto');
-    if (btn) {
-      const nextBtnText = isAuto ? 'AUTO' : 'CUSTOM';
-      if (btn.textContent !== nextBtnText) {
-        btn.textContent = nextBtnText;
-        btn.setAttribute('aria-pressed', isAuto ? 'true' : 'false');
-        btn.style.borderColor = isAuto ? 'var(--green)' : 'var(--yellow)';
-        btn.style.color = isAuto ? 'var(--green)' : 'var(--yellow)';
-        btn.style.background = isAuto ? 'rgba(57,255,20,0.12)' : 'rgba(255,215,0,0.12)';
-      }
-    }
+    applySyncPillStyle($('btn-synth-sync-bio'), route.syncBio !== false);
+    applySyncPillStyle($('btn-synth-sync-voice'), route.syncVoice !== false);
+    applySyncPillStyle($('btn-synth-sync-wiggle'), route.syncWiggle !== false);
   }
 
   window.updateSynthFeedAutoBar = updateSynthFeedAutoBar;
 
-  window.toggleActiveSynthFeedAuto = function () {
-    if (!window.bioquadFeeds) return;
+  window.toggleFeedSectionSync = function (localCh, section) {
+    const mgr = getFeedsMgr();
+    if (!mgr) return;
+    const route = mgr.channelRoutes && mgr.channelRoutes[localCh];
+    if (!route) return;
+    if (section === 'bio' && typeof mgr.setRouteSyncBio === 'function') {
+      mgr.setRouteSyncBio(localCh, route.syncBio === false);
+    } else if (section === 'voice' && typeof mgr.setRouteSyncVoice === 'function') {
+      mgr.setRouteSyncVoice(localCh, route.syncVoice === false);
+    } else if (section === 'wiggle' && typeof mgr.setRouteSyncWiggle === 'function') {
+      mgr.setRouteSyncWiggle(localCh, route.syncWiggle === false);
+    }
+    updateSynthFeedAutoBar();
+    if (isFeedsModalOpen) renderFeedsModal(false);
+    updateToolbarIndicator();
+  };
+
+  window.toggleActiveSynthSync = function (section) {
     const activeCh = typeof window.activeSynthIndex === 'number' ? window.activeSynthIndex : 0;
-    window.bioquadFeeds.toggleRouteFollowPatch(activeCh);
+    window.toggleFeedSectionSync(activeCh, section);
+  };
+
+  window.toggleActiveSynthFeedAuto = function () {
+    const mgr = getFeedsMgr();
+    if (!mgr) return;
+    const activeCh = typeof window.activeSynthIndex === 'number' ? window.activeSynthIndex : 0;
+    mgr.toggleRouteFollowPatch(activeCh);
     updateSynthFeedAutoBar();
     if (isFeedsModalOpen) renderFeedsModal(false);
   };
 
   window.toggleFeedPatchFollow = function (localCh) {
-    if (!window.bioquadFeeds) return;
-    window.bioquadFeeds.toggleRouteFollowPatch(localCh);
+    const mgr = getFeedsMgr();
+    if (!mgr) return;
+    mgr.toggleRouteFollowPatch(localCh);
     updateSynthFeedAutoBar();
     if (isFeedsModalOpen) renderFeedsModal(false);
     updateToolbarIndicator();
@@ -545,7 +600,7 @@
     if (speedVal) speedVal.textContent = `${(streamState.playbackRate || 1.0).toFixed(1)}x`;
 
     // 6. Channel status cards (shows file stream OR active Cloud Feed route via O(1) lookup)
-    const feedsMgr = window.bioquadFeeds;
+    const feedsMgr = getFeedsMgr();
     const mqttRoutes = feedsMgr && feedsMgr.channelRoutes ? feedsMgr.channelRoutes : null;
     for (let ch = 0; ch < 4; ch++) {
       const feed = streamState.activeChannels && streamState.activeChannels[ch];
@@ -722,13 +777,14 @@
       });
 
       // Disconnect any active Cloud Feed routes on channels that now have file data loaded
-      if (window.bioquadFeeds) {
+      const feedsMgr = getFeedsMgr();
+      if (feedsMgr) {
         const st = ds.getState();
         for (let ch = 0; ch < 4; ch++) {
           if (st.activeChannels && st.activeChannels[ch] && st.activeChannels[ch].active) {
-            const fState = window.bioquadFeeds.getState();
+            const fState = feedsMgr.getState();
             if (fState.channelRoutes && fState.channelRoutes[ch]) {
-              window.bioquadFeeds.assignRoute(ch, null);
+              feedsMgr.assignRoute(ch, null);
             }
           }
         }
@@ -913,7 +969,7 @@
 
   // --- 6. CLOUD MQTT FEEDS & MULTI-USER PLAYOUT SYNC UI ---
   function updateFeedsSyncTelemetryOnly() {
-    const mgr = window.bioquadFeeds;
+    const mgr = getFeedsMgr();
     if (!mgr) return;
     const st = mgr.getState();
     const sync = st.syncStats || {};
@@ -934,7 +990,7 @@
     if ($('mqtt-topic-val')) {
       $('mqtt-topic-val').textContent = st.lastTopic
         ? st.lastTopic
-        : (st.isConnected ? `Subscribed · bioquad/feeds/+` : 'Idle');
+        : (st.isConnected ? `Subscribed · biolistener/+/+/meta` : 'Idle');
       $('mqtt-topic-val').style.color = st.lastTopic ? 'var(--cyan)' : '#8b949e';
     }
 
@@ -1030,9 +1086,21 @@
   }
 
   function renderFeedsModal(syncInputs = false) {
-    const mgr = window.bioquadFeeds;
+    const mgr = getFeedsMgr();
     if (!mgr) return;
     const st = mgr.getState();
+    const role = st.role || 'listener';
+
+    // Sync Role Switcher segmented pills & Broadcast card visibility
+    document.querySelectorAll('#stream-role-switcher .role-btn').forEach(btn => {
+      const active = btn.dataset.role === role;
+      btn.classList.toggle('active-view-mode', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const bcastCard = $('mqtt-broadcast-card');
+    if (bcastCard) {
+      bcastCard.style.display = (role === 'publisher') ? 'flex' : 'none';
+    }
 
     if (syncInputs) {
       const urlInp = $('mqtt-broker-url-input');
@@ -1040,16 +1108,30 @@
       const userInp = $('mqtt-broker-user-input');
       if (userInp && document.activeElement !== userInp) userInp.value = st.brokerUser || '';
       const passInp = $('mqtt-broker-pass-input');
-      if (passInp && document.activeElement !== passInp && window.bioquadFeeds) {
-        passInp.value = window.bioquadFeeds.brokerPass || '';
-      }
-      if ((st.brokerUser || st.hasBrokerPass) && $('mqtt-auth-row')) {
-        $('mqtt-auth-row').style.display = 'grid';
+      if (passInp && document.activeElement !== passInp) {
+        passInp.value = mgr.brokerPass || '';
       }
       const pubNameInp = $('mqtt-pub-name-input');
       if (pubNameInp && document.activeElement !== pubNameInp) pubNameInp.value = st.publishName;
       const pubIdInp = $('mqtt-pub-id-input');
       if (pubIdInp && document.activeElement !== pubIdInp) pubIdInp.value = st.publishFeedId;
+
+      const pubInfo = st.publisherInfo || {};
+      const locInp = $('mqtt-pub-location-input');
+      if (locInp && document.activeElement !== locInp) locInp.value = pubInfo.location || '';
+      const notesInp = $('mqtt-pub-notes-input');
+      if (notesInp && document.activeElement !== notesInp) notesInp.value = pubInfo.notes || '';
+      const pubPlants = Array.isArray(pubInfo.plants) ? pubInfo.plants : [];
+      for (let ch = 0; ch < 4; ch++) {
+        const pl = pubPlants[ch] || {};
+        const nEl = $(`pub-plant-name-${ch}`);
+        const sEl = $(`pub-plant-species-${ch}`);
+        const tEl = $(`pub-plant-type-${ch}`);
+        if (nEl && document.activeElement !== nEl) nEl.value = pl.name || '';
+        if (sEl && document.activeElement !== sEl) sEl.value = pl.species || '';
+        if (tEl && document.activeElement !== tEl) tEl.value = pl.type || '';
+      }
+
       const bufSlider = $('sync-buffer-slider');
       if (bufSlider && document.activeElement !== bufSlider) bufSlider.value = st.playoutBufferMs;
       const searchInp = $('feeds-stream-search');
@@ -1114,30 +1196,38 @@
         routedStrip.style.display = 'flex';
         let rHtml = `<div style="display: flex; justify-content: space-between; align-items: center; font-size: 9px; font-weight: 700; color: #8b949e; text-transform: uppercase; letter-spacing: 0.5px;">
           <span>ACTIVE ROUTES</span>
-          <span>SYNTH PATCH</span>
+          <span>SYNC LOCKS</span>
         </div>`;
         activeRoutes.forEach(({ localCh, route }) => {
           const col = CH_COLORS[localCh];
           const feed = st.feeds.find(f => f.feedId === route.feedId);
+          const rCh = route.remoteCh || 0;
+          const plantObj = (feed && feed.config && Array.isArray(feed.config.plants)) ? feed.config.plants[rCh] : null;
           const feedLabel = feed ? (feed.name || feed.feedId) : route.feedId;
-          const streamNum = (route.remoteCh || 0) + 1;
-          const isAuto = route.followPatch !== false;
+          const plantTag = (plantObj && (plantObj.species || plantObj.name)) ? ` · ${plantObj.species || plantObj.name}` : '';
+          const streamNum = rCh + 1;
+          const bioLocked = route.syncBio !== false;
+          const voiceLocked = route.syncVoice !== false;
+          const wiggleLocked = route.syncWiggle !== false;
           const safeFeedLabel = escapeHtml(feedLabel);
+          const safePlantTag = escapeHtml(plantTag);
 
           rHtml += `
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 3px 0; border-top: 1px solid #1d2530;">
               <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;">
                 <span style="font-weight: 700; font-size: 11px; color: ${col}; flex-shrink: 0;">CH ${localCh + 1}</span>
-                <span style="font-size: 11px; color: #e6edf3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">← ${safeFeedLabel} · S${streamNum}</span>
+                <span style="font-size: 11px; color: #e6edf3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">← ${safeFeedLabel} · S${streamNum}<span style="color: var(--green); font-size: 10px;">${safePlantTag}</span></span>
               </div>
-              <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
-                <button type="button" id="btn-route-auto-${localCh}" class="stream-btn"
-                  onclick="window.toggleFeedPatchFollow(${localCh})"
-                  aria-pressed="${isAuto ? 'true' : 'false'}"
-                  title="${isAuto ? 'Following artist synth patch and live automation. Click to customize locally.' : 'Custom local synth active. Click to re-sync artist patch.'}"
-                  style="min-height: 22px; padding: 1px 8px; font-size: 9.5px; font-weight: 700; border-color: ${isAuto ? 'var(--green)' : 'var(--yellow)'}; color: ${isAuto ? 'var(--green)' : 'var(--yellow)'}; background: ${isAuto ? 'rgba(57,255,20,0.12)' : 'rgba(255,215,0,0.12)'};">
-                  ${isAuto ? 'AUTO' : 'CUSTOM'}
-                </button>
+              <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+                <button type="button" class="stream-btn sync-lock-pill ${bioLocked ? 'is-locked' : 'is-custom'}"
+                  onclick="window.toggleFeedSectionSync(${localCh}, 'bio')" aria-pressed="${bioLocked ? 'true' : 'false'}"
+                  title="${bioLocked ? 'Synced to publisher BIO note-engine params' : 'Custom local BIO params (click to re-sync)'}">BIO</button>
+                <button type="button" class="stream-btn sync-lock-pill ${voiceLocked ? 'is-locked' : 'is-custom'}"
+                  onclick="window.toggleFeedSectionSync(${localCh}, 'voice')" aria-pressed="${voiceLocked ? 'true' : 'false'}"
+                  title="${voiceLocked ? 'Synced to publisher VOICE synth sound' : 'Custom local VOICE synth (click to re-sync)'}">VOICE</button>
+                <button type="button" class="stream-btn sync-lock-pill ${wiggleLocked ? 'is-locked' : 'is-custom'}"
+                  onclick="window.toggleFeedSectionSync(${localCh}, 'wiggle')" aria-pressed="${wiggleLocked ? 'true' : 'false'}"
+                  title="${wiggleLocked ? 'Synced to publisher WIGGLE CC config' : 'Custom local WIGGLE CC (click to re-sync)'}">WIGGLE</button>
                 <button type="button" class="stream-btn" onclick="window.handleChannelStreamSelect(${localCh}, '')" aria-label="Disconnect Channel ${localCh + 1}" style="min-height: 22px; min-width: 24px; padding: 1px 5px; font-size: 9.5px; color: #ff5577; border-color: rgba(255,85,119,0.4);">✕</button>
               </div>
             </div>
@@ -1183,6 +1273,16 @@
       const safeFeedId = escapeHtml(row.feedId);
       const safeName = escapeHtml(row.feedName);
       const safePatch = escapeHtml(row.patchSummary);
+      const plantBits = [];
+      if (row.plant) {
+        if (row.plant.name) plantBits.push(row.plant.name);
+        if (row.plant.species) plantBits.push(row.plant.species);
+        if (row.plant.type && plantBits.length < 2) plantBits.push(row.plant.type);
+      } else if (row.species) {
+        plantBits.push(row.species);
+      }
+      if (row.location) plantBits.push(row.location);
+      const safeBotanical = escapeHtml(plantBits.join(' · '));
       const isRouted = row.routedLocalChs.length > 0;
       const dotColor = row.isVirtualUtc ? 'var(--yellow)' : (row.pktCount > 0 ? 'var(--green)' : '#6e7681');
       const dotChar = row.isVirtualUtc ? '●' : (row.pktCount > 0 ? '●' : '○');
@@ -1214,10 +1314,12 @@
               <span style="color: ${dotColor}; font-size: 10px; flex-shrink: 0;">${dotChar}</span>
               <span style="font-weight: 700; font-size: 11px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${safeName}</span>
               <span style="font-size: 9.5px; font-weight: 700; color: var(--cyan); background: rgba(0,240,255,0.1); border: 1px solid rgba(0,240,255,0.28); border-radius: 999px; padding: 0 7px; flex-shrink: 0;">${row.streamLabel}</span>
+              ${row.isFeatured ? '<span class="featured-badge-pill">FEATURED</span>' : ''}
               <span style="font-size: 9px; font-weight: 700; color: ${tagColor}; flex-shrink: 0;">${tagText}</span>
             </div>
-            <div style="display: flex; align-items: center; gap: 8px; font-size: 10px; color: #8b949e; overflow: hidden;">
-              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${safePatch ? `♪ ${safePatch}` : safeFeedId}</span>
+            <div style="display: flex; align-items: center; gap: 8px; font-size: 10px; color: #8b949e; overflow: hidden; flex-wrap: wrap;">
+              ${safeBotanical ? `<span style="color: #9ed9b0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${safeBotanical}</span>` : ''}
+              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${safePatch ? `♪ ${safePatch}` : (!safeBotanical ? safeFeedId : '')}</span>
               <span data-stream-pkt-key="${safeFeedId}:${row.remoteCh}" class="tabular-nums" style="color: ${pktColor}; font-weight: 700; flex-shrink: 0;">${pktText}</span>
             </div>
           </div>
@@ -1247,22 +1349,65 @@
     renderFeedsModal(false);
   };
 
+  window.handleRoleSwitch = function (role) {
+    const mgr = getFeedsMgr();
+    if (!mgr || typeof mgr.setRole !== 'function') return;
+    mgr.setRole(role, { swapCredentials: true, reconnect: true });
+    renderFeedsModal(true);
+    if (typeof window.syncChannelRoleLocks === 'function') {
+      window.syncChannelRoleLocks();
+    }
+  };
+
+  window.togglePublisherPlantsDrawer = function (forceState) {
+    const grid = $('mqtt-pub-plants-grid');
+    const btn = $('btn-pub-plants-toggle');
+    if (!grid) return;
+    const isOpen = forceState !== undefined ? Boolean(forceState) : (grid.style.display === 'none');
+    grid.style.display = isOpen ? 'flex' : 'none';
+    if (btn) {
+      btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      btn.textContent = isOpen ? 'PLANTS ▴' : 'PLANTS ▾';
+      btn.classList.toggle('is-active', isOpen);
+    }
+  };
+
+  window.handlePublisherInfoChange = function () {
+    const mgr = getFeedsMgr();
+    if (!mgr || typeof mgr.setPublisherInfo !== 'function') return;
+    const plants = [0, 1, 2, 3].map(ch => ({
+      ch,
+      name: $(`pub-plant-name-${ch}`) ? $(`pub-plant-name-${ch}`).value : '',
+      species: $(`pub-plant-species-${ch}`) ? $(`pub-plant-species-${ch}`).value : '',
+      type: $(`pub-plant-type-${ch}`) ? $(`pub-plant-type-${ch}`).value : ''
+    }));
+    mgr.setPublisherInfo({
+      name: $('mqtt-pub-name-input') ? $('mqtt-pub-name-input').value : undefined,
+      location: $('mqtt-pub-location-input') ? $('mqtt-pub-location-input').value : '',
+      notes: $('mqtt-pub-notes-input') ? $('mqtt-pub-notes-input').value : '',
+      plants
+    });
+  };
+
   window.handlePurgeStaleFeeds = function () {
-    if (!window.bioquadFeeds) return;
-    window.bioquadFeeds.purgeStaleFeeds(true);
+    const mgr = getFeedsMgr();
+    if (!mgr) return;
+    mgr.purgeStaleFeeds(true);
     renderFeedsModal(false);
   };
 
   window.handleChannelStreamSelect = function (localCh, rawValue) {
-    if (!window.bioquadFeeds) return;
-    const parsed = window.BioQuadCore && window.BioQuadCore.parseStreamSelectValue
-      ? window.BioQuadCore.parseStreamSelectValue(rawValue)
+    const mgr = getFeedsMgr();
+    if (!mgr) return;
+    const Core = window.BioListenerCore || window.BioQuadCore;
+    const parsed = Core && Core.parseStreamSelectValue
+      ? Core.parseStreamSelectValue(rawValue)
       : null;
 
     if (!parsed) {
-      window.bioquadFeeds.assignRoute(localCh, null);
+      mgr.assignRoute(localCh, null);
     } else {
-      window.bioquadFeeds.assignRoute(localCh, parsed.feedId, parsed.remoteCh, true);
+      mgr.assignRoute(localCh, parsed.feedId, parsed.remoteCh, true);
       if (window.dataStreamer) {
         const dsState = window.dataStreamer.getState();
         if (dsState && dsState.activeChannels && dsState.activeChannels[localCh] && dsState.activeChannels[localCh].active) {
@@ -1292,61 +1437,70 @@
   window.selectMqttPreset = function (url) {
     const inp = $('mqtt-broker-url-input');
     if (inp) inp.value = url;
-    // Public preset brokers do not require authentication
-    if (window.bioquadFeeds) {
+    const mgr = getFeedsMgr();
+    if (mgr) {
+      const isE4p = String(url || '').includes('mqtt.electricityforprogress.com');
+      const nextUser = isE4p && typeof mgr.loadRoleUser === 'function' ? mgr.loadRoleUser(mgr.role) : '';
+      const nextPass = isE4p && typeof mgr.loadRolePass === 'function' ? mgr.loadRolePass(mgr.role) : '';
       const uInp = $('mqtt-broker-user-input');
       const pInp = $('mqtt-broker-pass-input');
-      if (uInp) uInp.value = '';
-      if (pInp) pInp.value = '';
-      window.bioquadFeeds.switchBroker(url, '', '');
+      if (uInp) uInp.value = nextUser;
+      if (pInp) pInp.value = nextPass;
+      mgr.switchBroker(url, nextUser, nextPass);
     }
   };
 
   window.handleMqttConnectClick = function () {
-    if (!window.bioquadFeeds) return;
+    const mgr = getFeedsMgr();
+    if (!mgr) return;
     const inp = $('mqtt-broker-url-input');
     const url = inp ? inp.value.trim() : '';
     const userInp = $('mqtt-broker-user-input');
     const passInp = $('mqtt-broker-pass-input');
     const uVal = userInp ? userInp.value.trim() : undefined;
     const pVal = passInp ? passInp.value : undefined;
-    if (window.bioquadFeeds.isConnected || window.bioquadFeeds.isConnecting) {
-      window.bioquadFeeds.disconnectBroker();
+    if (mgr.isConnected || mgr.isConnecting) {
+      mgr.disconnectBroker();
     } else {
-      window.bioquadFeeds.connectBroker(url, uVal, pVal);
+      mgr.connectBroker(url, uVal, pVal);
     }
   };
 
   window.handleMqttPingClick = function () {
-    if (!window.bioquadFeeds) return;
+    const mgr = getFeedsMgr();
+    if (!mgr) return;
     const inp = $('mqtt-broker-url-input');
     const url = inp ? inp.value.trim() : '';
     const userInp = $('mqtt-broker-user-input');
     const passInp = $('mqtt-broker-pass-input');
     const uVal = userInp ? userInp.value.trim() : undefined;
     const pVal = passInp ? passInp.value : undefined;
-    if (url && (url !== window.bioquadFeeds.brokerUrl || (uVal !== undefined && uVal !== window.bioquadFeeds.brokerUser))) {
-      window.bioquadFeeds.switchBroker(url, uVal, pVal);
+    if (url && (url !== mgr.brokerUrl || (uVal !== undefined && uVal !== mgr.brokerUser))) {
+      mgr.switchBroker(url, uVal, pVal);
     }
-    window.bioquadFeeds.sendTestPing();
+    mgr.sendTestPing();
   };
 
   window.handleMqttBroadcastToggle = function () {
-    if (!window.bioquadFeeds) return;
+    const mgr = getFeedsMgr();
+    if (!mgr) return;
+    window.handlePublisherInfoChange();
     const pubName = $('mqtt-pub-name-input') ? $('mqtt-pub-name-input').value : '';
     const pubId = $('mqtt-pub-id-input') ? $('mqtt-pub-id-input').value : '';
-    window.bioquadFeeds.togglePublishLocal(!window.bioquadFeeds.isPublishing, pubId, pubName);
+    mgr.togglePublishLocal(!mgr.isPublishing, pubId, pubName);
   };
 
   window.handleSyncBufferInput = function (val) {
-    if (!window.bioquadFeeds) return;
-    window.bioquadFeeds.setPlayoutBufferMs(val);
+    const mgr = getFeedsMgr();
+    if (!mgr) return;
+    mgr.setPlayoutBufferMs(val);
     updateFeedsSyncTelemetryOnly();
   };
 
   window.toggleFeedRoute = function (localCh, feedId, remoteCh = 0) {
-    if (!window.bioquadFeeds) return;
-    const activeRoute = window.bioquadFeeds.toggleRoute(localCh, feedId, remoteCh);
+    const mgr = getFeedsMgr();
+    if (!mgr) return;
+    const activeRoute = mgr.toggleRoute(localCh, feedId, remoteCh);
     if (activeRoute) {
       if (window.dataStreamer) {
         const dsState = window.dataStreamer.getState();
@@ -1485,10 +1639,11 @@
     if (window.dataStreamer) {
       window.dataStreamer.clearChannel(ch);
     }
-    if (window.bioquadFeeds) {
-      const fState = window.bioquadFeeds.getState();
+    const mgr = getFeedsMgr();
+    if (mgr) {
+      const fState = mgr.getState();
       if (fState.channelRoutes && fState.channelRoutes[ch]) {
-        window.bioquadFeeds.assignRoute(ch, null);
+        mgr.assignRoute(ch, null);
       }
     }
     renderChannelsInModal();
@@ -1861,8 +2016,9 @@
           const st = ds ? ds.getState() : null;
           if (st && st.activeChannels && st.activeChannels[ch] && st.activeChannels[ch].active) {
             ds.clearChannel(ch);
-          } else if (window.bioquadFeeds) {
-            window.bioquadFeeds.assignRoute(ch, null);
+          } else {
+            const mgr = getFeedsMgr();
+            if (mgr) mgr.assignRoute(ch, null);
           }
           updateTransportDeck();
         });
@@ -2027,11 +2183,15 @@
     window.addEventListener('bioquad_stream_update', updateTransportDeck);
     window.addEventListener('bioquad_recorder_update', updateTransportDeck);
     window.addEventListener('bioquad_takes_updated', renderSavedTakes);
-    window.addEventListener('bioquad_feeds_update', () => {
+    window.addEventListener('biolistener_feeds_update', () => {
       if (isFeedsModalOpen) renderFeedsModal(false);
       updateToolbarIndicator();
     });
-    window.addEventListener('bioquad_mqtt_telemetry', () => {
+    window.addEventListener('biolistener_role_change', () => {
+      if (isFeedsModalOpen) renderFeedsModal(true);
+      updateToolbarIndicator();
+    });
+    window.addEventListener('biolistener_mqtt_telemetry', () => {
       if (isFeedsModalOpen) updateFeedsSyncTelemetryOnly();
     });
 

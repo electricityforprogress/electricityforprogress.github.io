@@ -105,36 +105,46 @@ window.recordPerfParam = function(channelOneBased, attr, value, immediate = fals
     if (window.biodataRecorder && typeof window.biodataRecorder.recordParam === 'function') {
         window.biodataRecorder.recordParam(channelOneBased, attr, value, immediate);
     }
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+    const attrStr = String(attr || '').trim();
     if (
         !window.isApplyingRemotePatch &&
         !window.isBootstrappingPresets &&
-        !LOCAL_OUTPUT_ONLY_ATTRS.has(String(attr || '')) &&
+        attrStr !== '' &&
+        !LOCAL_OUTPUT_ONLY_ATTRS.has(attrStr) &&
         channelOneBased >= 1 &&
         channelOneBased <= 4 &&
-        window.bioquadFeeds &&
-        typeof window.bioquadFeeds.notifyLocalSynthChanged === 'function'
+        feeds &&
+        typeof feeds.notifyLocalSynthChanged === 'function'
     ) {
-        window.bioquadFeeds.notifyLocalSynthChanged(channelOneBased - 1, attr);
+        feeds.notifyLocalSynthChanged(channelOneBased - 1, attrStr);
     }
 };
 
-window.recordPerfSnapshotDelta = function(chIdxOrNull = null) {
+window.recordPerfSnapshotDelta = function(chIdxOrNull = null, attrHint = 'voicePreset') {
     if (window.isApplyingAutomation) return;
     if (window.biodataRecorder && typeof window.biodataRecorder.recordSnapshotDelta === 'function') {
         window.biodataRecorder.recordSnapshotDelta(chIdxOrNull);
     }
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
     if (
         !window.isApplyingRemotePatch &&
         !window.isBootstrappingPresets &&
-        window.bioquadFeeds &&
-        typeof window.bioquadFeeds.notifyLocalSynthChanged === 'function'
+        feeds &&
+        typeof feeds.notifyLocalSynthChanged === 'function'
     ) {
-        if (chIdxOrNull === null || chIdxOrNull === undefined) {
-            for (let ch = 0; ch < 4; ch++) {
-                window.bioquadFeeds.notifyLocalSynthChanged(ch, 'preset');
+        const notifyCh = (ch) => {
+            if (attrHint === 'all') {
+                feeds.notifyLocalSynthChanged(ch, 'voicePreset');
+                feeds.notifyLocalSynthChanged(ch, 'scaleType');
+            } else {
+                feeds.notifyLocalSynthChanged(ch, attrHint || 'voicePreset');
             }
+        };
+        if (chIdxOrNull === null || chIdxOrNull === undefined) {
+            for (let ch = 0; ch < 4; ch++) notifyCh(ch);
         } else if (chIdxOrNull >= 0 && chIdxOrNull <= 3) {
-            window.bioquadFeeds.notifyLocalSynthChanged(chIdxOrNull, 'preset');
+            notifyCh(chIdxOrNull);
         }
     }
 };
@@ -403,6 +413,7 @@ window.defaultParams = {
     ampEnv: { atk: 0.01, dec: 0.12, sus: 1.0, rel: 0.12, amt: 1.0, timeMode: 'norm' },
 
     fx: { drv: 0, drvGrit: 10, drvTone: 2000, drvLvl: 1.0, dly: 0, rev: 0 },
+    wiggle: { enabled: false, cc: 74, range: 1.0, offset: 0.0, smooth: 0.5, target: 'filter.cutoff' },
 
     threshold: 2.0,
     threshMax: 5.0,
@@ -630,6 +641,7 @@ function cloneWithDefaults(overrides) {
     if (overrides && overrides.filterEnv) next.filterEnv = JSON.parse(JSON.stringify(overrides.filterEnv));
     if (overrides && overrides.pitchEnv) next.pitchEnv = JSON.parse(JSON.stringify(overrides.pitchEnv));
     if (overrides && overrides.fx) next.fx = JSON.parse(JSON.stringify(overrides.fx));
+    if (overrides && overrides.wiggle) next.wiggle = Object.assign({}, base.wiggle, JSON.parse(JSON.stringify(overrides.wiggle)));
     return window.normalizeScaleParams(next);
 }
 

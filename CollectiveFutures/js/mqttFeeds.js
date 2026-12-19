@@ -1,20 +1,23 @@
 /**
  * js/mqttFeeds.js
- * bioQuad Cloud MQTT Active Data Feeds & Multi-User Playout Sync Engine
+ * bioListener Cloud MQTT Active Data Feeds, Role Router, Retained /config Sync & Wiggly CC Engine
  *
- * Features:
- * - Zero-dependency MQTT 3.1.1 over WebSockets ('wss://') client
- * - Live remote feed discovery (bioquad/feeds/+/meta) & telemetry subscription (bioquad/feeds/+/stream)
- * - Broadcast local USB / BLE / File streams to cloud MQTT rooms with UTC timestamps
- * - PlayoutSyncController schedules incoming MIDI notes & raw biodata spikes onto a shared
- *   jitter-buffered timeline so multiple listeners on laptops, phones, and tablets stay synced
- * - Built-in UTC-Locked Virtual Botanical Feeds (phase-synced across devices via wall-clock UTC)
- *   for instant collaborative multi-device testing without external hardware setup
+ * Architecture (bioListener v2):
+ * - Clean `biolistener/` topic namespace (`feeds` & `featured`)
+ * - Three-tier role switcher: `listener` (default: biolistener), `subscriber` (biosubscriber), `publisher` (biopub)
+ * - Global subscription ONLY to `+/meta` and `+/ping`; dynamic reference-counted SUBSCRIBE/UNSUBSCRIBE
+ *   per routed feed (`/config`, `/notes`, `/viz`, and `/raw` for subscribers)
+ * - Retained `/config` instant UI & botanical metadata seeding (`info`, `plants[]`, `bio[]`, `voice[]`, `wiggle[]`)
+ * - Decoupled per-channel locks (`syncBio`, `syncVoice`, `syncWiggle`) + Post-Note Musical Transformer
+ *   so tweaking filter/LFO/scale/range in Listener mode NEVER drops incoming notes
+ * - 60fps spring-interpolated `/viz` engine driving smooth visuals, internal synth modulation hooks,
+ *   and configurable deduplicated MIDI CC output (default CC 74)
  */
 (function (window) {
   'use strict';
 
-  const Core = window.BioQuadCore;
+  const Core = window.BioListenerCore || window.BioQuadCore;
+  const MQTT_ROOT = (Core && Core.MQTT_ROOT) ? Core.MQTT_ROOT : 'biolistener';
 
   const BROKER_PRESETS = {
     eforp: 'wss://mqtt.electricityforprogress.com',
@@ -23,11 +26,29 @@
     hivemq: 'wss://broker.hivemq.com:8884/mqtt'
   };
 
-  // Deterministic UTC-synchronized Botanical Feeds so multiple devices opening the app
-  // simultaneously hear and visualize phase-locked plant biodata even before connecting an ESP32
+  const ROLE_DEFAULT_USERS = {
+    listener: 'biolistener',
+    subscriber: 'biosubscriber',
+    publisher: 'biopub'
+  };
+
+  function migrateStorageKey(newKey, oldKey, fallback = '') {
+    try {
+      const existing = localStorage.getItem(newKey);
+      if (existing !== null && existing !== '') return existing;
+      const legacy = localStorage.getItem(oldKey);
+      if (legacy !== null && legacy !== '') {
+        localStorage.setItem(newKey, legacy);
+        return legacy;
+      }
+    } catch (e) {}
+    return fallback;
+  }
+
   const UTC_BOTANICAL_FEEDS = [
     {
       feedId: 'utc-monstera-deliciosa',
+      namespace: 'featured',
       name: 'Conservatory Monstera #1',
       location: 'UTC Synced · Leaf Lamina',
       species: 'Monstera deliciosa',
@@ -36,12 +57,26 @@
       swingTicks: 24000,
       seed: 0x1A2B3C4D,
       channels: 2,
+      info: {
+        name: 'Conservatory Monstera #1',
+        location: 'UTC Synced · Leaf Lamina',
+        caretaker: 'Electricity for Progress',
+        notes: 'Phase-locked virtual conservatory feed for multi-device testing'
+      },
+      plants: [
+        { ch: 0, name: 'Canopy Leaf', species: 'Monstera deliciosa', type: 'Aroid' },
+        { ch: 1, name: 'Aerial Root', species: 'Monstera deliciosa', type: 'Aroid' }
+      ],
+      wiggle: [
+        { enabled: true, cc: 74, range: 0.85, offset: 0.0, smooth: 0.5, target: 'filter.cutoff' },
+        { enabled: true, cc: 74, range: 0.65, offset: -0.1, smooth: 0.65, target: 'filter.cutoff' }
+      ],
       patches: [
         {
           patchName: 'Monstera Pluck',
           params: {
             voices: 6, stealMode: 'oldest', steal: 'oldest', legato: 0, glide: 0.04,
-            minNote: 48, maxNote: 76, durMult: 0.85, density: 85, threshold: 2.0,
+            minNote: 48, maxNote: 76, velMin: 60, velMax: 110, spread: 75, durMult: 0.85, density: 85, threshold: 2.0, sampleSize: 40,
             scaleRoot: 2, scaleType: 'pentatonic_minor',
             sources: { osc1: { type: 'triangle', level: 1.0 }, noise: { level: 0.04 } },
             filter: { cutoff: 1850, res: 3.5 },
@@ -54,7 +89,7 @@
           patchName: 'Leaf Sub Drone',
           params: {
             voices: 1, stealMode: 'env', steal: 'env', legato: 1, glide: 0.22,
-            minNote: 30, maxNote: 50, durMult: 3.2, density: 60, threshold: 2.1,
+            minNote: 30, maxNote: 50, velMin: 55, velMax: 100, spread: 60, durMult: 3.2, density: 60, threshold: 2.1, sampleSize: 40,
             scaleRoot: 2, scaleType: 'pentatonic_minor',
             sources: { osc1: { type: 'sine', level: 1.0 }, noise: { level: 0.0 } },
             filter: { cutoff: 900, res: 1.8 },
@@ -66,6 +101,7 @@
     },
     {
       feedId: 'utc-mycelium-log',
+      namespace: 'featured',
       name: 'Deep Forest Mycelium Log',
       location: 'UTC Synced · Sapwood Colonization',
       species: 'Pleurotus ostreatus',
@@ -74,12 +110,26 @@
       swingTicks: 38000,
       seed: 0x5E6F7788,
       channels: 2,
+      info: {
+        name: 'Deep Forest Mycelium Log',
+        location: 'UTC Synced · Sapwood Colonization',
+        caretaker: 'Electricity for Progress',
+        notes: 'Dual-channel oyster mushroom mycelium electrical impulse simulation'
+      },
+      plants: [
+        { ch: 0, name: 'Upper Fruiting Body', species: 'Pleurotus ostreatus', type: 'Fungi' },
+        { ch: 1, name: 'Heartwood Core', species: 'Pleurotus ostreatus', type: 'Fungi' }
+      ],
+      wiggle: [
+        { enabled: true, cc: 74, range: 0.9, offset: 0.0, smooth: 0.55, target: 'filter.cutoff' },
+        { enabled: true, cc: 74, range: 0.7, offset: 0.0, smooth: 0.4, target: 'lfo.depth' }
+      ],
       patches: [
         {
           patchName: 'Sapwood Hirajoshi',
           params: {
             voices: 4, stealMode: 'oldest', steal: 'oldest', legato: 0, glide: 0.08,
-            minNote: 44, maxNote: 78, durMult: 1.25, density: 75, threshold: 1.9,
+            minNote: 44, maxNote: 78, velMin: 60, velMax: 112, spread: 75, durMult: 1.25, density: 75, threshold: 1.9, sampleSize: 40,
             scaleRoot: 7, scaleType: 'hirajoshi',
             sources: { osc1: { type: 'sawtooth', level: 0.9 }, noise: { level: 0.06 } },
             filter: { cutoff: 1200, res: 4.5 },
@@ -92,7 +142,7 @@
           patchName: 'Spore Pulse',
           params: {
             voices: 4, stealMode: 'oldest', steal: 'oldest', legato: 0, glide: 0.0,
-            minNote: 36, maxNote: 54, durMult: 0.4, density: 50, quantize: 3, threshold: 2.2,
+            minNote: 36, maxNote: 54, velMin: 65, velMax: 115, spread: 70, durMult: 0.4, density: 50, quantize: 3, threshold: 2.2, sampleSize: 40,
             scaleRoot: 7, scaleType: 'hirajoshi',
             sources: { osc1: { type: 'square', level: 0.8 }, noise: { level: 0.08 } },
             filter: { cutoff: 1600, res: 5.0 },
@@ -104,6 +154,7 @@
     },
     {
       feedId: 'utc-orchid-epiphyte',
+      namespace: 'featured',
       name: 'Cloud Forest Orchid Rig',
       location: 'UTC Synced · Aerial Root',
       species: 'Phalaenopsis',
@@ -112,12 +163,24 @@
       swingTicks: 19000,
       seed: 0x91827364,
       channels: 1,
+      info: {
+        name: 'Cloud Forest Orchid Rig',
+        location: 'UTC Synced · Aerial Root',
+        caretaker: 'Electricity for Progress',
+        notes: 'High-register crystalline arpeggiation from epiphyte root potential'
+      },
+      plants: [
+        { ch: 0, name: 'Aerial Root', species: 'Phalaenopsis', type: 'Orchid' }
+      ],
+      wiggle: [
+        { enabled: true, cc: 74, range: 0.8, offset: 0.05, smooth: 0.45, target: 'filter.cutoff' }
+      ],
       patches: [
         {
           patchName: 'Orchid Glass Arp',
           params: {
             voices: 6, stealMode: 'oldest', steal: 'oldest', legato: 0, glide: 0.02,
-            minNote: 60, maxNote: 92, durMult: 0.55, density: 90, quantize: 4, threshold: 1.85,
+            minNote: 60, maxNote: 92, velMin: 55, velMax: 108, spread: 80, durMult: 0.55, density: 90, quantize: 4, threshold: 1.85, sampleSize: 40,
             scaleRoot: 0, scaleType: 'pentatonic_major',
             sources: { osc1: { type: 'sine', level: 1.0 }, noise: { level: 0.02 } },
             filter: { cutoff: 3600, res: 2.5 },
@@ -137,15 +200,34 @@
   }
 
   function makeEmptyChStats() {
-    return Array.from({ length: 4 }, () => ({ msgCount: 0, lastSeen: 0 }));
+    return Array.from({ length: 4 }, () => ({ msgCount: 0, rawCount: 0, noteCount: 0, vizCount: 0, lastSeen: 0 }));
   }
 
-  class BioquadFeedsManager {
+  function makeDefaultPublisherInfo(name = 'Live BioListener Rig') {
+    return {
+      name,
+      location: '',
+      caretaker: '',
+      notes: '',
+      plants: [
+        { ch: 0, name: '', species: '', type: '' },
+        { ch: 1, name: '', species: '', type: '' },
+        { ch: 2, name: '', species: '', type: '' },
+        { ch: 3, name: '', species: '', type: '' }
+      ]
+    };
+  }
+
+  class BioListenerFeedsManager {
     constructor() {
-	  this.brokerUrl = localStorage.getItem('bioquad_mqtt_url') || BROKER_PRESETS.eforp;
-      this.brokerUser = localStorage.getItem('bioquad_mqtt_user') || 'biopub';
-      this.brokerPass = (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('bioquad_mqtt_pass') : '') || 'Password123';
-      this.clientId = 'bq_' + Math.random().toString(36).slice(2, 10);
+      const savedRole = migrateStorageKey('biolistener_role', 'bioquad_role', 'listener');
+      this.role = (savedRole === 'subscriber' || savedRole === 'publisher') ? savedRole : 'listener';
+
+      this.brokerUrl = migrateStorageKey('biolistener_mqtt_url', 'bioquad_mqtt_url', BROKER_PRESETS.eforp);
+      this.brokerUser = this.loadRoleUser(this.role);
+      this.brokerPass = this.loadRolePass(this.role);
+      this.clientId = 'bl_' + Math.random().toString(36).slice(2, 10);
+
       this.ws = null;
       this.emptyBytes = new Uint8Array(0);
       this.rxRemainder = this.emptyBytes;
@@ -155,21 +237,39 @@
       this.pingTimer = null;
       this.packetIdCounter = 1;
 
-      // Discovered remote MQTT feeds: Map<feedId, { feedId, name, location, channels, lastSeen, msgCount, chStats, isVirtualUtc }>
+      this.activeFeedTopics = new Set();
+
       this.feeds = new Map();
       UTC_BOTANICAL_FEEDS.forEach(f => {
-        this.feeds.set(f.feedId, { ...f, lastSeen: Date.now(), msgCount: 0, chStats: makeEmptyChStats() });
+        const cfg = Core && typeof Core.normalizeFeedConfigPayload === 'function'
+          ? Core.normalizeFeedConfigPayload({
+              ver: 2,
+              info: f.info,
+              plants: f.plants,
+              patches: f.patches,
+              wiggle: f.wiggle
+            }, f)
+          : null;
+        this.feeds.set(f.feedId, {
+          ...f,
+          namespace: f.namespace || 'featured',
+          config: cfg,
+          plantSummary: cfg ? cfg.plantSummary : (f.species || ''),
+          lastSeen: Date.now(),
+          hasLiveMeta: true,
+          msgCount: 0,
+          chStats: makeEmptyChStats()
+        });
       });
 
-      // Local Channel Routing: [ { feedId, remoteCh, followPatch } | null, ... ] for local CH 0..3
       this.channelRoutes = [null, null, null, null];
-      this.lastAppliedPatchSig = [null, null, null, null];
+      this.lastAppliedBioSig = [null, null, null, null];
+      this.lastAppliedVoiceSig = [null, null, null, null];
+      this.lastAppliedWiggleSig = [null, null, null, null];
 
-      // Playout Synchronization per feedId
-      this.playoutBufferMs = parseInt(localStorage.getItem('bioquad_sync_buffer_ms') || '180', 10);
+      this.playoutBufferMs = parseInt(migrateStorageKey('biolistener_sync_buffer_ms', 'bioquad_sync_buffer_ms', '180'), 10) || 180;
       this.syncControllers = new Map();
 
-      // Live Broker Wire Telemetry (for transparent verification in AI Studio & production)
       this.connectedHost = '';
       this.txCount = 0;
       this.rxCount = 0;
@@ -179,30 +279,304 @@
       this.lastPingSentAt = 0;
       this.pendingTestPing = false;
       this.lastTelemetryEmitMs = 0;
-      this.clearedRetainedTopics = new Set();
 
-      // Local Broadcaster state + per-channel outgoing TX telemetry
       this.isPublishing = false;
-      this.publishFeedId = localStorage.getItem('bioquad_pub_feed_id') || 'my-plant-rig-01';
-      this.publishName = localStorage.getItem('bioquad_pub_feed_name') || 'Live BioQuad Rig';
+      this.publishNamespace = migrateStorageKey('biolistener_pub_ns', 'bioquad_pub_ns', 'feeds') === 'featured' ? 'featured' : 'feeds';
+      this.publishFeedId = migrateStorageKey('biolistener_pub_feed_id', 'bioquad_pub_feed_id', 'my-plant-rig-01');
+      this.publishName = migrateStorageKey('biolistener_pub_feed_name', 'bioquad_pub_feed_name', 'Live BioListener Rig');
+      this.publisherInfo = this.loadPublisherInfo();
       this.txChStats = makeEmptyChStats();
       this.metaAnnounceTimer = null;
-      this.patchBroadcastTimers = [null, null, null, null];
+      this.configBroadcastTimer = null;
+      this.vizPublishTimer = null;
+      this.pubVizState = Array.from({ length: 4 }, () => ({
+        ema: null,
+        mean: null,
+        var: 0,
+        lastUs: 0,
+        flow: 500,
+        active: false,
+        lastSampleMs: 0
+      }));
 
-      // Per-local-channel smooth raw sample playout queues (eliminates 100-200ms MQTT burst jumps)
       this.rawSampleQueues = [[], [], [], []];
       this.rawPacerStates = [null, null, null, null];
       this.rawPacerRafId = null;
       this.lastRafDrainMs = 0;
 
-      // UTC Virtual Botanical Generator loop
+      this.flowInterpolator = (Core && typeof Core.BioFlowInterpolator === 'function')
+        ? new Core.BioFlowInterpolator(4, { ccIntervalMs: 40 })
+        : null;
+      this.lastWiggleFrames = [null, null, null, null];
+      this.vizRafId = null;
+      this.lastVizRafMs = 0;
+
       this.virtualTickTimer = null;
       this.lastProcessedUtcSlot = 0;
+      this.lastVirtualVizSlot = 0;
       this.virtualWindows = new Map();
       this.virtualLastTriggerMs = new Map();
       this.startVirtualUtcLoop();
     }
 
+    // =========================================================================
+    // ROLE & CREDENTIAL MANAGEMENT (listener | subscriber | publisher)
+    // =========================================================================
+    loadRoleUser(role) {
+      const r = (role === 'subscriber' || role === 'publisher') ? role : 'listener';
+      try {
+        const stored = localStorage.getItem(`biolistener_mqtt_user_${r}`);
+        if (stored && stored.trim()) return stored.trim();
+      } catch (e) {}
+      return ROLE_DEFAULT_USERS[r] || 'biolistener';
+    }
+
+    loadRolePass(role) {
+      const r = (role === 'subscriber' || role === 'publisher') ? role : 'listener';
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          const stored = sessionStorage.getItem(`biolistener_mqtt_pass_${r}`);
+          if (stored !== null) return stored;
+        }
+      } catch (e) {}
+      if (r === 'publisher') {
+        try {
+          const legacy = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('bioquad_mqtt_pass') : null;
+          if (legacy) return legacy;
+        } catch (e) {}
+      }
+      return '';
+    }
+
+    setRole(nextRole, options = {}) {
+      const normalized = (nextRole === 'subscriber' || nextRole === 'publisher') ? nextRole : 'listener';
+      const changed = normalized !== this.role;
+      this.role = normalized;
+      try {
+        localStorage.setItem('biolistener_role', normalized);
+      } catch (e) {}
+
+      if (normalized !== 'publisher' && this.isPublishing) {
+        this.togglePublishLocal(false);
+      }
+
+      if (options.swapCredentials !== false) {
+        this.brokerUser = this.loadRoleUser(normalized);
+        this.brokerPass = this.loadRolePass(normalized);
+      }
+
+      if (changed) {
+        if (this.isConnected || this.isConnecting) {
+          if (options.reconnect !== false) {
+            this.disconnectBroker();
+            this.connectBroker(this.brokerUrl, this.brokerUser, this.brokerPass);
+          } else {
+            this.syncDynamicSubscriptions();
+          }
+        }
+        window.dispatchEvent(new CustomEvent('biolistener_role_change', {
+          detail: { role: this.role, brokerUser: this.brokerUser }
+        }));
+        this.emitUpdate();
+      }
+      return this.role;
+    }
+
+    loadPublisherInfo() {
+      const fallback = makeDefaultPublisherInfo(this.publishName);
+      try {
+        const raw = localStorage.getItem('biolistener_pub_info');
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return fallback;
+        const plants = Array.isArray(parsed.plants) ? parsed.plants : [];
+        return {
+          name: String(parsed.name || this.publishName || '').trim().slice(0, 48),
+          location: String(parsed.location || '').trim().slice(0, 64),
+          caretaker: String(parsed.caretaker || '').trim().slice(0, 48),
+          notes: String(parsed.notes || '').trim().slice(0, 160),
+          plants: [0, 1, 2, 3].map(ch => {
+            const p = plants[ch] || {};
+            return {
+              ch,
+              name: String(p.name || '').trim().slice(0, 40),
+              species: String(p.species || '').trim().slice(0, 48),
+              type: String(p.type || '').trim().slice(0, 32)
+            };
+          })
+        };
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    setPublisherInfo(partialInfo = {}) {
+      const next = Object.assign({}, this.publisherInfo || makeDefaultPublisherInfo(this.publishName));
+      if (partialInfo.name !== undefined) {
+        next.name = String(partialInfo.name).trim().slice(0, 48);
+        if (next.name) {
+          this.publishName = next.name;
+          try { localStorage.setItem('biolistener_pub_feed_name', this.publishName); } catch (e) {}
+        }
+      }
+      if (partialInfo.location !== undefined) next.location = String(partialInfo.location).trim().slice(0, 64);
+      if (partialInfo.caretaker !== undefined) next.caretaker = String(partialInfo.caretaker).trim().slice(0, 48);
+      if (partialInfo.notes !== undefined) next.notes = String(partialInfo.notes).trim().slice(0, 160);
+      if (Array.isArray(partialInfo.plants)) {
+        next.plants = [0, 1, 2, 3].map(ch => {
+          const p = partialInfo.plants[ch] || next.plants[ch] || {};
+          return {
+            ch,
+            name: String(p.name || '').trim().slice(0, 40),
+            species: String(p.species || '').trim().slice(0, 48),
+            type: String(p.type || '').trim().slice(0, 32)
+          };
+        });
+      }
+      this.publisherInfo = next;
+      try { localStorage.setItem('biolistener_pub_info', JSON.stringify(this.publisherInfo)); } catch (e) {}
+      if (this.isPublishing && this.isConnected) {
+        this.scheduleConfigBroadcast();
+        this.announceLocalFeedMeta();
+      }
+      this.emitUpdate();
+      return this.publisherInfo;
+    }
+
+    // =========================================================================
+    // WIGGLY CC CONFIGURATION & 60 FPS /viz SPRING LOOP
+    // =========================================================================
+    getChannelWiggleConfig(chIdx) {
+      if (this.flowInterpolator) {
+        return this.flowInterpolator.getChannelConfig(chIdx);
+      }
+      return Core && Core.DEFAULT_WIGGLE_CONFIG ? Object.assign({}, Core.DEFAULT_WIGGLE_CONFIG) : {
+        enabled: true, cc: 74, range: 1.0, offset: 0.0, smooth: 0.5, target: 'filter.cutoff'
+      };
+    }
+
+    setChannelWiggleConfig(chIdx, partialCfg, options = {}) {
+      if (chIdx < 0 || chIdx > 3 || !this.flowInterpolator) return null;
+      const updated = this.flowInterpolator.setChannelConfig(chIdx, partialCfg);
+      if (window.synthChannels && window.synthChannels[chIdx] && window.synthChannels[chIdx].params) {
+        window.synthChannels[chIdx].params.wiggle = Object.assign({}, updated);
+      }
+
+      if ((!updated.enabled || updated.target === 'off') && typeof window.applyWiggleToSynth === 'function') {
+        window.applyWiggleToSynth(chIdx, {
+          ch: chIdx,
+          uS: null,
+          rawUnit: 0.5,
+          shapedUnit: 0.5,
+          cc: updated.cc,
+          ccVal: 64,
+          ccEmit: false,
+          target: updated.target,
+          enabled: false
+        });
+      }
+
+      if (!options.fromRemote) {
+        const route = this.channelRoutes[chIdx];
+        if (route && route.syncWiggle !== false) {
+          route.syncWiggle = false;
+          this.lastAppliedWiggleSig[chIdx] = null;
+        }
+        if (options.syncHardware !== false && typeof window.isHardwareConnected === 'function' && window.isHardwareConnected() && typeof window.sendHardwareCommand === 'function') {
+          if (Core && typeof Core.buildHardwareWiggleConfigCommand === 'function') {
+            const cmdObj = Core.buildHardwareWiggleConfigCommand(chIdx, updated);
+            window.sendHardwareCommand(cmdObj.command);
+          }
+        }
+        if (this.isPublishing && this.isConnected) {
+          this.scheduleConfigBroadcast();
+        }
+        this.emitUpdate();
+      }
+      return updated;
+    }
+
+    pushLocalConductanceForWiggle(localCh, uSVal) {
+      if (localCh < 0 || localCh > 3) return;
+      const now = Date.now();
+      if (this.flowInterpolator) {
+        const cfg = this.flowInterpolator.getChannelConfig(localCh);
+        if (cfg && cfg.enabled) {
+          this.flowInterpolator.pushRawConductance(localCh, uSVal, now);
+          this.ensureVizLoop();
+        }
+      }
+      if (this.isPublishing) {
+        const ps = this.pubVizState[localCh];
+        if (ps && isFinite(Number(uSVal)) && Number(uSVal) > 0) {
+          const g = Number(uSVal);
+          if (ps.ema === null) {
+            ps.ema = g;
+            ps.mean = g;
+            ps.var = Math.pow(g * 0.02, 2);
+          } else {
+            ps.ema = ps.ema * 0.88 + g * 0.12;
+            const diff = ps.ema - ps.mean;
+            ps.mean = ps.mean * 0.985 + ps.ema * 0.015;
+            ps.var = ps.var * 0.985 + (diff * diff) * 0.015;
+          }
+          const std = Math.sqrt(Math.max(0, ps.var));
+          ps.lastUs = Math.round(g * 10) / 10;
+          ps.flow = (Core && typeof Core.computeTanhFlow === 'function')
+            ? Core.computeTanhFlow(ps.ema, ps.mean, std)
+            : 500;
+          ps.active = true;
+          ps.lastSampleMs = now;
+        }
+      }
+    }
+
+    ensureVizLoop() {
+      if (this.vizRafId !== null || !this.flowInterpolator) return;
+      const VIZ_INTERVAL_MS = 40; // Controlled 25 Hz (matches 25 Hz MIDI CC cadence, avoids 60 fps CPU overhead)
+      const tick = () => {
+        this.vizRafId = null;
+        const nowMs = Date.now();
+        const dtSec = this.lastVizRafMs > 0
+          ? Math.min(0.05, Math.max(0.01, (nowMs - this.lastVizRafMs) / 1000))
+          : 0.04;
+        this.lastVizRafMs = nowMs;
+
+        if (!this.flowInterpolator.hasActiveChannels(nowMs, 15000)) {
+          return;
+        }
+
+        const frames = this.flowInterpolator.step(nowMs, dtSec, (frame) => {
+          this.lastWiggleFrames[frame.ch] = frame;
+
+          if (frame.enabled && frame.target && frame.target !== 'off' && typeof window.applyWiggleToSynth === 'function') {
+            window.applyWiggleToSynth(frame.ch, frame);
+          }
+
+          if (frame.ccEmit && frame.enabled) {
+            if (typeof window.sendMidiCC === 'function') {
+              window.sendMidiCC(frame.ch, frame.cc, frame.ccVal);
+            }
+            window.dispatchEvent(new CustomEvent('biolistener_wiggle_cc', { detail: frame }));
+          }
+
+          if (typeof window.pushVizFlowSample === 'function') {
+            window.pushVizFlowSample(frame.ch, frame);
+          }
+        });
+
+        if (frames && frames.length > 0) {
+          this.vizRafId = setTimeout(tick, VIZ_INTERVAL_MS);
+        }
+      };
+
+      this.lastVizRafMs = Date.now();
+      this.vizRafId = setTimeout(tick, VIZ_INTERVAL_MS);
+    }
+
+    // =========================================================================
+    // CONFIG & PATCH CAPTURE / APPLICATION (SPLIT BIO vs VOICE vs WIGGLE)
+    // =========================================================================
     captureLocalShareablePatch(chIdx) {
       if (!window.synthChannels || !window.synthChannels[chIdx] || !window.synthChannels[chIdx].params) {
         return null;
@@ -221,75 +595,245 @@
       return [0, 1, 2, 3].map(ch => this.captureLocalShareablePatch(ch));
     }
 
-    applyFeedPatchToLocalChannel(localCh, feedId, remoteCh, patchObj, force = false) {
-      if (localCh < 0 || localCh > 3 || !patchObj) return false;
+    buildLocalRetainedConfigPayload() {
+      const bio = [null, null, null, null];
+      const voice = [null, null, null, null];
+      const wiggle = [null, null, null, null];
+
+      for (let ch = 0; ch < 4; ch++) {
+        const sc = window.synthChannels && window.synthChannels[ch];
+        const wCfg = this.getChannelWiggleConfig(ch);
+        if (sc && sc.params && Core && typeof Core.extractSplitConfigSections === 'function') {
+          const split = Core.extractSplitConfigSections(sc.params, sc.patchName || 'INIT', wCfg);
+          bio[ch] = split.bio;
+          voice[ch] = split.voice;
+          wiggle[ch] = split.wiggle;
+        } else {
+          wiggle[ch] = wCfg;
+        }
+      }
+
+      const infoSrc = this.publisherInfo || makeDefaultPublisherInfo(this.publishName);
+      return {
+        ver: 2,
+        feedId: this.publishFeedId,
+        ts: Date.now(),
+        info: {
+          name: this.publishName || infoSrc.name || this.publishFeedId,
+          location: infoSrc.location || 'Live Web Gateway',
+          caretaker: infoSrc.caretaker || '',
+          notes: infoSrc.notes || ''
+        },
+        plants: (infoSrc.plants || []).map((p, idx) => ({
+          ch: idx,
+          name: p.name || '',
+          species: p.species || '',
+          type: p.type || ''
+        })),
+        bio,
+        voice,
+        wiggle
+      };
+    }
+
+	resolveRemoteVoicePatch(voiceEntry, remoteCh = 0) {
+	  if (!voiceEntry) return null;
+	  if (voiceEntry.params && typeof voiceEntry.params === 'object') {
+		return {
+		  patchName: voiceEntry.preset || voiceEntry.patchName || 'INIT',
+		  params: voiceEntry.params
+		};
+	  }
+	  const DEFAULT_HW_VOICES = ['Deep Sub Drone', 'Soft Plucks', 'Shimmer Arp', 'Bio Percussion'];
+	  const presetKey = String(voiceEntry.preset || '').trim() || DEFAULT_HW_VOICES[remoteCh % 4];
+	
+	  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+	  const targetNorm = norm(presetKey);
+	  const pools = [window.FACTORY_CHANNEL_PRESETS, window.globalChannelPresets];
+	  for (let p = 0; p < pools.length; p++) {
+		const pool = pools[p];
+		if (!pool || typeof pool !== 'object') continue;
+		const keys = Object.keys(pool);
+		for (let k = 0; k < keys.length; k++) {
+		  if (keys[k] === presetKey || norm(keys[k]) === targetNorm) {
+			const found = pool[keys[k]];
+			if (found && found.params) {
+			  return { patchName: keys[k], params: found.params };
+			}
+		  }
+		}
+	  }
+	  return null;
+	}
+
+    applyFeedConfigToLocalChannel(localCh, feedId, remoteCh, normalizedConfig, force = false) {
+      if (localCh < 0 || localCh > 3 || !normalizedConfig) return false;
       const route = this.channelRoutes[localCh];
       if (!route || route.feedId !== feedId || (route.remoteCh || 0) !== remoteCh) return false;
-      if (route.followPatch === false) return false;
 
-      const sig = `${feedId}:${remoteCh}:${JSON.stringify(patchObj)}`;
-      if (!force && this.lastAppliedPatchSig[localCh] === sig) {
-        return false;
-      }
-      if (typeof window.applyRemotePatchToChannel === 'function') {
-        const applied = window.applyRemotePatchToChannel(localCh, patchObj);
-        if (applied) {
-          this.lastAppliedPatchSig[localCh] = sig;
+      let appliedAny = false;
+
+      const bioSection = Array.isArray(normalizedConfig.bio) ? normalizedConfig.bio[remoteCh] : null;
+      if (bioSection && route.syncBio !== false) {
+        const bioSig = `${feedId}:${remoteCh}:bio:${JSON.stringify(bioSection)}`;
+        if (force || this.lastAppliedBioSig[localCh] !== bioSig) {
+          if (this._applySectionToChannel(localCh, bioSection, 'bio', null)) {
+            this.lastAppliedBioSig[localCh] = bioSig;
+            appliedAny = true;
+          }
         }
-        return applied;
       }
-      return false;
+
+      const voiceEntry = Array.isArray(normalizedConfig.voice) ? normalizedConfig.voice[remoteCh] : null;
+      const resolvedVoice = this.resolveRemoteVoicePatch(voiceEntry, remoteCh);
+      if (resolvedVoice && route.syncVoice !== false) {
+        const voiceSig = `${feedId}:${remoteCh}:voice:${JSON.stringify(resolvedVoice)}`;
+        if (force || this.lastAppliedVoiceSig[localCh] !== voiceSig) {
+          if (this._applySectionToChannel(localCh, resolvedVoice, 'voice', resolvedVoice.patchName)) {
+            this.lastAppliedVoiceSig[localCh] = voiceSig;
+            appliedAny = true;
+          }
+        }
+      }
+
+      const wiggleSection = Array.isArray(normalizedConfig.wiggle) ? normalizedConfig.wiggle[remoteCh] : null;
+      if (wiggleSection && route.syncWiggle !== false) {
+        const wiggleSig = `${feedId}:${remoteCh}:wiggle:${JSON.stringify(wiggleSection)}`;
+        if (force || this.lastAppliedWiggleSig[localCh] !== wiggleSig) {
+          this.setChannelWiggleConfig(localCh, wiggleSection, { fromRemote: true, syncHardware: false });
+          this.lastAppliedWiggleSig[localCh] = wiggleSig;
+          appliedAny = true;
+        }
+      }
+
+      return appliedAny;
+    }
+
+    _applySectionToChannel(localCh, sectionData, sectionType, patchName = null) {
+      if (typeof window.applyRemoteConfigSectionToChannel === 'function') {
+        return window.applyRemoteConfigSectionToChannel(localCh, sectionData, sectionType, patchName);
+      }
+
+      if (typeof window.ensureSynths === 'function') window.ensureSynths();
+      if (!window.synthChannels || !window.synthChannels[localCh]) return false;
+
+      window.isApplyingRemotePatch = true;
+      try {
+        const sc = window.synthChannels[localCh];
+        const merged = (Core && typeof Core.mergeRemoteConfigSectionIntoLocal === 'function')
+          ? Core.mergeRemoteConfigSectionIntoLocal(sc.params, sectionData, sectionType, window.defaultParams)
+          : sc.params;
+
+        if (typeof window.normalizeScaleParams === 'function') {
+          window.normalizeScaleParams(merged);
+        }
+        sc.params = merged;
+        if (sectionType === 'voice' && patchName) {
+          sc.patchName = String(patchName);
+          sc.isDirty = false;
+        }
+        if (typeof sc.applyParams === 'function') sc.applyParams();
+
+        if (sectionType === 'bio') {
+          const maxScale = sc.params.threshMax || 5.0;
+          const miniT = document.getElementById(`ch-mini-thresh-${localCh}`);
+          const miniV = document.getElementById(`ch-val-thresh-${localCh}`);
+          const miniW = document.getElementById(`ch-window-${localCh}`);
+          const miniWV = document.getElementById(`ch-val-window-${localCh}`);
+          if (miniT) {
+            miniT.max = String(Math.max(maxScale, sc.params.threshold || 2.0));
+            miniT.value = sc.params.threshold;
+          }
+          if (miniV) miniV.innerText = parseFloat(sc.params.threshold).toFixed(2) + 'x';
+          if (miniW) miniW.value = sc.params.sampleSize;
+          if (miniWV) miniWV.innerText = sc.params.sampleSize;
+        }
+
+        if (window.activeSynthIndex === localCh) {
+          if (typeof window.updateChannelPresetDropdowns === 'function') window.updateChannelPresetDropdowns();
+          if (typeof window.syncUI === 'function') window.syncUI();
+        }
+        return true;
+      } finally {
+        window.isApplyingRemotePatch = false;
+      }
+    }
+
+    applyFeedPatchToLocalChannel(localCh, feedId, remoteCh, patchObj, force = false) {
+      if (!patchObj || !Core || typeof Core.normalizeFeedConfigPayload !== 'function') return false;
+      const patches = [null, null, null, null];
+      patches[remoteCh] = patchObj;
+      const cfg = Core.normalizeFeedConfigPayload({ ver: 2, patches });
+      return this.applyFeedConfigToLocalChannel(localCh, feedId, remoteCh, cfg, force);
     }
 
     notifyLocalSynthChanged(chIdx, attr = '') {
       if (chIdx < 0 || chIdx > 3) return;
+      if (window.isApplyingRemotePatch || window.isBootstrappingPresets) return;
 
-      // 1. Listener customization override: if this channel is following a remote artist's patch,
-      //    manually tweaking a synth knob/slider/scale immediately switches to CUSTOM mode so
-      //    subsequent artist heartbeats/automation never clobber the user's custom sound!
+      const category = (Core && typeof Core.classifySynthParamChange === 'function')
+        ? Core.classifySynthParamChange(attr)
+        : 'voice';
+
+      if (category === 'local') return;
+
       const route = this.channelRoutes[chIdx];
-      if (route && route.followPatch !== false) {
-        route.followPatch = false;
-        this.lastAppliedPatchSig[chIdx] = null;
-        this.emitUpdate();
+      if (route) {
+        let changed = false;
+        if (category === 'voice' && route.syncVoice !== false) {
+          route.syncVoice = false;
+          this.lastAppliedVoiceSig[chIdx] = null;
+          changed = true;
+        } else if ((category === 'note_bio' || category === 'raw_bio') && route.syncBio !== false) {
+          route.syncBio = false;
+          this.lastAppliedBioSig[chIdx] = null;
+          changed = true;
+        } else if (category === 'wiggle' && route.syncWiggle !== false) {
+          route.syncWiggle = false;
+          this.lastAppliedWiggleSig[chIdx] = null;
+          changed = true;
+        }
+        if (changed) {
+          route.followPatch = Boolean(route.syncBio && route.syncVoice);
+          this.emitUpdate();
+        }
       }
 
-      // 2. Broadcaster live automation: if publishing, debounce-broadcast the updated channel patch
-      //    to all subscribed listeners (unless this channel is purely receiving a remote stream).
       if (this.isPublishing && this.isConnected) {
         const isPureReceiver = Boolean(route && !(route.feedId === this.publishFeedId && (route.remoteCh || 0) === chIdx));
         if (!isPureReceiver) {
-          if (this.patchBroadcastTimers[chIdx]) clearTimeout(this.patchBroadcastTimers[chIdx]);
-          this.patchBroadcastTimers[chIdx] = setTimeout(() => {
-            this.patchBroadcastTimers[chIdx] = null;
-            this.broadcastChannelPatch(chIdx);
-          }, 120);
+          this.scheduleConfigBroadcast();
         }
       }
     }
 
-    broadcastChannelPatch(chIdx) {
-      if (!this.isPublishing || !this.isConnected || chIdx < 0 || chIdx > 3) return false;
-      const patch = this.captureLocalShareablePatch(chIdx);
-      if (!patch) return false;
-
-      const selfEntry = this.feeds.get(this.publishFeedId);
-      if (selfEntry) {
-        if (!Array.isArray(selfEntry.patches)) selfEntry.patches = [null, null, null, null];
-        selfEntry.patches[chIdx] = patch;
-      }
-
-      return this.publishMqtt(`bioquad/feeds/${this.publishFeedId}/stream`, {
-        type: 'patch',
-        ch: chIdx,
-        patch,
-        name: this.publishName,
-        senderId: this.clientId,
-        feedId: this.publishFeedId,
-        ts: Date.now()
-      }, false);
+    scheduleConfigBroadcast() {
+      if (this.configBroadcastTimer) clearTimeout(this.configBroadcastTimer);
+      this.configBroadcastTimer = setTimeout(() => {
+        this.configBroadcastTimer = null;
+        this.publishLocalConfig();
+      }, 220);
     }
 
+    publishLocalConfig() {
+      if (!this.isPublishing || !this.isConnected) return false;
+      const cfg = this.buildLocalRetainedConfigPayload();
+      const topic = Core && typeof Core.buildBiolistenerTopic === 'function'
+        ? Core.buildBiolistenerTopic(this.publishNamespace, this.publishFeedId, 'config')
+        : `${MQTT_ROOT}/${this.publishNamespace}/${this.publishFeedId}/config`;
+
+      const selfEntry = this.feeds.get(this.publishFeedId);
+      if (selfEntry && Core && typeof Core.normalizeFeedConfigPayload === 'function') {
+        selfEntry.config = Core.normalizeFeedConfigPayload(cfg, selfEntry);
+        selfEntry.plantSummary = selfEntry.config.plantSummary;
+      }
+
+      return this.publishMqtt(topic, cfg, true);
+    }
+
+    // =========================================================================
+    // BROKER CONNECTION & DYNAMIC PER-FEED SUBSCRIPTIONS
+    // =========================================================================
     extractHost(url) {
       try {
         return new URL(url).host;
@@ -311,7 +855,7 @@
     setPlayoutBufferMs(ms) {
       const clamped = Math.max(40, Math.min(1000, parseInt(ms, 10) || 180));
       this.playoutBufferMs = clamped;
-      localStorage.setItem('bioquad_sync_buffer_ms', String(clamped));
+      try { localStorage.setItem('biolistener_sync_buffer_ms', String(clamped)); } catch (e) {}
       this.syncControllers.forEach(ctrl => {
         if (ctrl) ctrl.setPlayoutBufferMs(clamped);
       });
@@ -322,7 +866,7 @@
       const clean = String(url || '').trim();
       if (!clean) return;
       this.brokerUrl = clean;
-      localStorage.setItem('bioquad_mqtt_url', clean);
+      try { localStorage.setItem('biolistener_mqtt_url', clean); } catch (e) {}
       this.emitUpdate();
     }
 
@@ -330,9 +874,9 @@
       this.brokerUser = String(username || '').trim();
       this.brokerPass = String(password || '');
       try {
-        localStorage.setItem('bioquad_mqtt_user', this.brokerUser);
+        localStorage.setItem(`biolistener_mqtt_user_${this.role}`, this.brokerUser);
         if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem('bioquad_mqtt_pass', this.brokerPass);
+          sessionStorage.setItem(`biolistener_mqtt_pass_${this.role}`, this.brokerPass);
         }
       } catch (e) {}
     }
@@ -385,7 +929,7 @@
       this.lastRttMs = null;
       this.lastTopic = '';
       this.txChStats = makeEmptyChStats();
-      this.clearedRetainedTopics.clear();
+      this.activeFeedTopics.clear();
       const targetHost = this.extractHost(this.brokerUrl);
       this.statusText = `Connecting ${targetHost}...`;
       this.rxRemainder = this.emptyBytes;
@@ -436,15 +980,22 @@
                 this.isConnected = true;
                 this.isConnecting = false;
                 this.connectedHost = targetHost;
-                this.statusText = `Connected · ${targetHost}`;
+                this.statusText = `Connected (${this.role}) · ${targetHost}`;
+
                 this.subscribeTopics([
-                  'bioquad/feeds/+/meta',
-                  'bioquad/feeds/+/stream',
-                  'bioquad/feeds/+/ping'
+                  `${MQTT_ROOT}/feeds/+/meta`,
+                  `${MQTT_ROOT}/featured/+/meta`,
+                  `${MQTT_ROOT}/feeds/+/ping`
                 ]);
+
+                this.syncDynamicSubscriptions();
                 this.startPingLoop();
-                if (this.isPublishing) {
+                this.announceListenerRoutes();
+
+                if (this.isPublishing && this.role === 'publisher') {
+                  this.publishLocalConfig();
                   this.announceLocalFeedMeta();
+                  this.startVizPublishLoop();
                 }
                 if (this.pendingTestPing) {
                   this.pendingTestPing = false;
@@ -454,11 +1005,10 @@
               } else {
                 const authErr = (pkt.returnCode === 4 || pkt.returnCode === 5);
                 this.disconnectBroker();
-                this.statusText = authErr ? 'Auth Rejected (check User/Pass)' : `Rejected (${pkt.returnCode})`;
+                this.statusText = authErr ? `Auth Rejected (${this.brokerUser || 'no user'})` : `Rejected (${pkt.returnCode})`;
                 this.emitUpdate();
               }
-            } else if (pkt.type === 'suback') {
-              // Confirm broker subscription is live
+            } else if (pkt.type === 'suback' || pkt.type === 'unsuback') {
               this.emitTelemetryTick();
             } else if (pkt.type === 'pingresp') {
               if (this.lastPingSentAt > 0) {
@@ -489,7 +1039,9 @@
           this.isConnected = false;
           this.isConnecting = false;
           this.connectedHost = '';
+          this.activeFeedTopics.clear();
           this.stopPingLoop();
+          this.stopVizPublishLoop();
           if (wasActive) {
             this.statusText = 'Disconnected';
           }
@@ -506,16 +1058,30 @@
 
     disconnectBroker() {
       this.stopPingLoop();
+      this.stopVizPublishLoop();
       this.pendingTestPing = false;
       if (this.metaAnnounceTimer) {
         clearInterval(this.metaAnnounceTimer);
         this.metaAnnounceTimer = null;
+      }
+      if (this.configBroadcastTimer) {
+        clearTimeout(this.configBroadcastTimer);
+        this.configBroadcastTimer = null;
       }
       const oldWs = this.ws;
       this.ws = null;
       if (oldWs) {
         try {
           if (oldWs.readyState === WebSocket.OPEN && Core?.MqttCodec) {
+            const byeTopic = `${MQTT_ROOT}/listeners/${this.clientId}`;
+            const byePkt = Core.MqttCodec.encodePublish(byeTopic, JSON.stringify({
+              clientId: this.clientId,
+              role: this.role,
+              online: false,
+              routes: [],
+              ts: Date.now()
+            }), false);
+            oldWs.send(byePkt);
             oldWs.send(Core.MqttCodec.encodeDisconnect());
           }
           oldWs.close();
@@ -524,8 +1090,8 @@
       this.isConnected = false;
       this.isConnecting = false;
       this.connectedHost = '';
+      this.activeFeedTopics.clear();
       this.statusText = 'Standby';
-      // Prune remote/echoed MQTT feeds when disconnected from broker so STREAMS stays truthful
       for (const [fid, f] of this.feeds.entries()) {
         if (!f.isVirtualUtc) {
           this.feeds.delete(fid);
@@ -544,9 +1110,65 @@
 
     subscribeTopics(topics) {
       if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !Core?.MqttCodec) return;
+      const list = (Array.isArray(topics) ? topics : [topics]).filter(Boolean);
+      if (list.length === 0) return;
       const pktId = (this.packetIdCounter++ & 0xFFFF) || 1;
-      const pkt = Core.MqttCodec.encodeSubscribe(pktId, topics);
+      const pkt = Core.MqttCodec.encodeSubscribe(pktId, list);
       this.ws.send(pkt);
+    }
+
+    unsubscribeTopics(topics) {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !Core?.MqttCodec) return;
+      if (typeof Core.MqttCodec.encodeUnsubscribe !== 'function') return;
+      const list = (Array.isArray(topics) ? topics : [topics]).filter(Boolean);
+      if (list.length === 0) return;
+      const pktId = (this.packetIdCounter++ & 0xFFFF) || 1;
+      const pkt = Core.MqttCodec.encodeUnsubscribe(pktId, list);
+      this.ws.send(pkt);
+    }
+
+    syncDynamicSubscriptions() {
+      const desired = new Set();
+      const wantsRaw = (this.role === 'subscriber' || this.role === 'publisher');
+
+      for (let localCh = 0; localCh < 4; localCh++) {
+        const rt = this.channelRoutes[localCh];
+        if (!rt || !rt.feedId) continue;
+        const feedEntry = this.feeds.get(rt.feedId);
+        if (feedEntry && feedEntry.isVirtualUtc) continue;
+
+        const ns = (rt.namespace === 'featured' || (feedEntry && feedEntry.namespace === 'featured'))
+          ? 'featured'
+          : 'feeds';
+        rt.namespace = ns;
+
+        desired.add(`${MQTT_ROOT}/${ns}/${rt.feedId}/config`);
+        desired.add(`${MQTT_ROOT}/${ns}/${rt.feedId}/notes`);
+        desired.add(`${MQTT_ROOT}/${ns}/${rt.feedId}/viz`);
+        if (wantsRaw) {
+          desired.add(`${MQTT_ROOT}/${ns}/${rt.feedId}/raw`);
+        }
+      }
+
+      if (!this.isConnected) return;
+
+      const toAdd = [];
+      const toRemove = [];
+      desired.forEach(t => {
+        if (!this.activeFeedTopics.has(t)) toAdd.push(t);
+      });
+      this.activeFeedTopics.forEach(t => {
+        if (!desired.has(t)) toRemove.push(t);
+      });
+
+      if (toAdd.length > 0) {
+        this.subscribeTopics(toAdd);
+        toAdd.forEach(t => this.activeFeedTopics.add(t));
+      }
+      if (toRemove.length > 0) {
+        this.unsubscribeTopics(toRemove);
+        toRemove.forEach(t => this.activeFeedTopics.delete(t));
+      }
     }
 
     publishMqtt(topic, objOrStr, retain = false) {
@@ -564,6 +1186,29 @@
       }
     }
 
+    announceListenerRoutes() {
+      if (!this.isConnected) return;
+      const routes = [];
+      for (let localCh = 0; localCh < 4; localCh++) {
+        const r = this.channelRoutes[localCh];
+        if (r && r.feedId) {
+          routes.push({
+            localCh,
+            namespace: r.namespace || 'feeds',
+            feedId: r.feedId,
+            remoteCh: r.remoteCh || 0
+          });
+        }
+      }
+      this.publishMqtt(`${MQTT_ROOT}/listeners/${this.clientId}`, {
+        clientId: this.clientId,
+        role: this.role,
+        online: true,
+        routes,
+        ts: Date.now()
+      }, false);
+    }
+
     sendTestPing() {
       if (!this.isConnected) {
         this.pendingTestPing = true;
@@ -572,27 +1217,14 @@
         }
         return false;
       }
-      const probeTopic = `bioquad/feeds/${this.publishFeedId}/ping`;
+      const probeTopic = `${MQTT_ROOT}/feeds/${this.publishFeedId}/ping`;
       return this.publishMqtt(probeTopic, {
         type: 'ping',
         senderId: this.clientId,
+        role: this.role,
         feedId: this.publishFeedId,
         ts: Date.now()
       }, false);
-    }
-
-    clearRetainedTopic(topic) {
-      if (!topic || this.clearedRetainedTopics.has(topic)) return false;
-      if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.isConnected || !Core?.MqttCodec) return false;
-      this.clearedRetainedTopics.add(topic);
-      try {
-        // MQTT 3.1.1 Section 3.3.1.3: zero-byte payload with RETAIN=1 deletes the retained message on the broker
-        const pkt = Core.MqttCodec.encodePublish(topic, '', true);
-        this.ws.send(pkt);
-        return true;
-      } catch (e) {
-        return false;
-      }
     }
 
     purgeStaleFeeds(forceAllIdle = false) {
@@ -606,7 +1238,6 @@
         const isStale = (now - (f.lastSeen || 0)) > 35000;
         const isIdle = (f.msgCount || 0) === 0;
         if (isStale || (forceAllIdle && isIdle)) {
-          this.clearRetainedTopic(`bioquad/feeds/${fid}/meta`);
           this.feeds.delete(fid);
           changed = true;
         }
@@ -623,6 +1254,7 @@
             this.lastPingSentAt = Date.now();
             this.ws.send(Core.MqttCodec.encodePingReq());
           } catch (e) {}
+          this.announceListenerRoutes();
         }
         this.purgeStaleFeeds(false);
       }, 15000);
@@ -635,17 +1267,50 @@
       }
     }
 
+    // =========================================================================
+    // PUBLISHER MODE (v2 split /meta, retained /config, /notes, /viz, /raw)
+    // =========================================================================
+    startVizPublishLoop() {
+      this.stopVizPublishLoop();
+      this.vizPublishTimer = setInterval(() => {
+        if (!this.isPublishing || !this.isConnected) return;
+        const now = Date.now();
+        let anyActive = false;
+        const uS = [0, 0, 0, 0];
+        const flow = [500, 500, 500, 500];
+        for (let ch = 0; ch < 4; ch++) {
+          const ps = this.pubVizState[ch];
+          if (ps && ps.active && (now - ps.lastSampleMs) < 5000) {
+            anyActive = true;
+            uS[ch] = ps.lastUs;
+            flow[ch] = ps.flow;
+          }
+        }
+        if (!anyActive) return;
+        const topic = `${MQTT_ROOT}/${this.publishNamespace}/${this.publishFeedId}/viz`;
+        this.publishMqtt(topic, { ts: now, uS, flow }, false);
+      }, 250);
+    }
+
+    stopVizPublishLoop() {
+      if (this.vizPublishTimer) {
+        clearInterval(this.vizPublishTimer);
+        this.vizPublishTimer = null;
+      }
+    }
+
     togglePublishLocal(enable, feedIdInput, feedNameInput) {
       const prevFeedId = this.publishFeedId;
       if (feedIdInput) {
         this.publishFeedId = Core
           ? Core.sanitizeSessionFilename(feedIdInput, 'feed').toLowerCase()
           : String(feedIdInput).replace(/[^a-zA-Z0-9_-]/g, '-');
-        localStorage.setItem('bioquad_pub_feed_id', this.publishFeedId);
+        try { localStorage.setItem('biolistener_pub_feed_id', this.publishFeedId); } catch (e) {}
       }
       if (feedNameInput) {
-        this.publishName = String(feedNameInput).trim().slice(0, 48) || 'Live BioQuad Rig';
-        localStorage.setItem('bioquad_pub_feed_name', this.publishName);
+        this.publishName = String(feedNameInput).trim().slice(0, 48) || 'Live BioListener Rig';
+        try { localStorage.setItem('biolistener_pub_feed_name', this.publishName); } catch (e) {}
+        if (this.publisherInfo) this.publisherInfo.name = this.publishName;
       }
 
       if (prevFeedId && prevFeedId !== this.publishFeedId) {
@@ -655,49 +1320,63 @@
         }
       }
 
-      this.isPublishing = enable !== undefined ? Boolean(enable) : !this.isPublishing;
+      const targetState = enable !== undefined ? Boolean(enable) : !this.isPublishing;
+
+      if (targetState && this.role !== 'publisher') {
+        this.setRole('publisher', { swapCredentials: true, reconnect: true });
+      }
+
+      this.isPublishing = targetState;
 
       if (this.isPublishing) {
         this.txChStats = makeEmptyChStats();
-        // Ensure local loopback entry appears immediately in STREAMS so user can pre-assign mirror routes
+        const cfgPayload = this.buildLocalRetainedConfigPayload();
+        const normCfg = (Core && typeof Core.normalizeFeedConfigPayload === 'function')
+          ? Core.normalizeFeedConfigPayload(cfgPayload)
+          : null;
+
         const existing = this.feeds.get(this.publishFeedId);
         this.feeds.set(this.publishFeedId, {
           feedId: this.publishFeedId,
+          namespace: this.publishNamespace,
           name: this.publishName,
-          location: `Loopback · ${this.connectedHost || 'Broker'}`,
-          species: 'Active Broadcast',
+          location: (this.publisherInfo && this.publisherInfo.location) || `Loopback · ${this.connectedHost || 'Broker'}`,
+          species: (normCfg && normCfg.plantSummary) || 'Active Broadcast',
+          plantSummary: (normCfg && normCfg.plantSummary) || '',
           channels: 4,
           isVirtualUtc: false,
           isSelfBroadcast: true,
+          hasLiveMeta: true,
           lastSeen: Date.now(),
           msgCount: existing ? (existing.msgCount || 0) : 0,
           chStats: existing && Array.isArray(existing.chStats) ? existing.chStats : makeEmptyChStats(),
+          config: normCfg,
           patches: this.captureAllLocalShareablePatches()
         });
 
         if (!this.isConnected && !this.isConnecting) {
           this.connectBroker();
         } else if (this.isConnected) {
+          this.publishLocalConfig();
           this.announceLocalFeedMeta();
+          this.startVizPublishLoop();
         }
         if (this.metaAnnounceTimer) clearInterval(this.metaAnnounceTimer);
         this.metaAnnounceTimer = setInterval(() => {
           if (this.isPublishing && this.isConnected) this.announceLocalFeedMeta();
-        }, 8000);
+        }, 10000);
       } else {
         if (this.metaAnnounceTimer) {
           clearInterval(this.metaAnnounceTimer);
           this.metaAnnounceTimer = null;
         }
-        for (let ch = 0; ch < 4; ch++) {
-          if (this.patchBroadcastTimers[ch]) {
-            clearTimeout(this.patchBroadcastTimers[ch]);
-            this.patchBroadcastTimers[ch] = null;
-          }
+        if (this.configBroadcastTimer) {
+          clearTimeout(this.configBroadcastTimer);
+          this.configBroadcastTimer = null;
         }
+        this.stopVizPublishLoop();
         if (this.isConnected) {
-          this.clearRetainedTopic(`bioquad/feeds/${this.publishFeedId}/meta`);
-          this.publishMqtt(`bioquad/feeds/${this.publishFeedId}/meta`, {
+          this.publishMqtt(`${MQTT_ROOT}/${this.publishNamespace}/${this.publishFeedId}/meta`, {
             feedId: this.publishFeedId,
             name: this.publishName,
             senderId: this.clientId,
@@ -714,19 +1393,23 @@
     }
 
     announceLocalFeedMeta() {
-      if (!this.isConnected) return;
-      // Clear any legacy retained message on our own meta topic first, then publish non-retained live heartbeat
-      this.clearRetainedTopic(`bioquad/feeds/${this.publishFeedId}/meta`);
-      const patches = this.captureAllLocalShareablePatches();
-      const selfEntry = this.feeds.get(this.publishFeedId);
-      if (selfEntry) selfEntry.patches = patches;
+      if (!this.isConnected || this.role !== 'publisher') return;
       const localEnv = window.localHwEnvSensor || null;
+      const infoSrc = this.publisherInfo || makeDefaultPublisherInfo(this.publishName);
+      const plantSummary = (infoSrc.plants || [])
+        .map(p => p.species || p.name || p.type)
+        .filter(Boolean)
+        .slice(0, 4)
+        .join(', ');
+
       const meta = {
         feedId: this.publishFeedId,
         name: this.publishName,
-        location: 'Live Browser / USB Gateway',
+        location: infoSrc.location || 'Live Browser / USB Gateway',
+        plantSummary,
         channels: 4,
-        patches,
+        hw: 'web',
+        hasRaw: true,
         ...(localEnv ? {
           sensor: localEnv.sensor || 'sht4x',
           tC: localEnv.tC,
@@ -737,7 +1420,7 @@
         ts: Date.now(),
         online: true
       };
-      this.publishMqtt(`bioquad/feeds/${this.publishFeedId}/meta`, meta, false);
+      this.publishMqtt(`${MQTT_ROOT}/${this.publishNamespace}/${this.publishFeedId}/meta`, meta, false);
     }
 
     broadcastTelemetryEvent(payload) {
@@ -745,15 +1428,43 @@
       const hasCh = typeof payload.ch === 'number' && payload.ch >= 0 && payload.ch <= 3;
       const ch = hasCh ? payload.ch : 0;
       const now = Date.now();
-      const packet = {
-        ...payload,
-        name: this.publishName,
-        senderId: this.clientId,
-        feedId: this.publishFeedId,
-        ts: payload.ts && payload.ts > 1700000000000 ? payload.ts : now
-      };
-      if (this.publishMqtt(`bioquad/feeds/${this.publishFeedId}/stream`, packet, false)) {
-        if (hasCh && payload.type !== 'env') {
+      const ts = payload.ts && payload.ts > 1700000000000 ? payload.ts : now;
+
+      let subTopic = '';
+      let outPacket = null;
+
+      if (payload.type === 'note') {
+        subTopic = 'notes';
+        outPacket = {
+          ch,
+          n: payload.n,
+          v: payload.v,
+          d: payload.d || 250,
+          senderId: this.clientId,
+          ts
+        };
+      } else if (payload.type === 'raw' && Array.isArray(payload.p) && payload.p.length > 0) {
+        subTopic = 'raw';
+        outPacket = {
+          ch,
+          seq: payload.seq || undefined,
+          p: payload.p,
+          senderId: this.clientId,
+          ts
+        };
+      } else if (payload.type === 'viz') {
+        subTopic = 'viz';
+        outPacket = { ...payload, ts };
+      } else if (payload.type === 'env') {
+        this.announceLocalFeedMeta();
+        return;
+      } else {
+        return;
+      }
+
+      const topic = `${MQTT_ROOT}/${this.publishNamespace}/${this.publishFeedId}/${subTopic}`;
+      if (this.publishMqtt(topic, outPacket, false)) {
+        if (hasCh && subTopic !== 'viz') {
           const wasIdleTx = this.txChStats[ch].msgCount === 0;
           this.txChStats[ch].msgCount += 1;
           this.txChStats[ch].lastSeen = now;
@@ -764,12 +1475,43 @@
       }
     }
 
+    // =========================================================================
+    // INCOMING MQTT MESSAGE ROUTER (biolistener/{feeds|featured}/{id}/{sub})
+    // =========================================================================
+    ensureFeedEntry(feedId, namespace = 'feeds', isSelfEcho = false, defaults = {}) {
+      if (!this.feeds.has(feedId)) {
+        this.feeds.set(feedId, {
+          feedId,
+          namespace: namespace === 'featured' ? 'featured' : 'feeds',
+          name: isSelfEcho ? this.publishName : (defaults.name || feedId),
+          location: isSelfEcho ? `Loopback · ${this.connectedHost || 'Broker'}` : (defaults.location || 'Remote Cloud Stream'),
+          species: isSelfEcho ? 'Active Broadcast' : (defaults.plantSummary || defaults.species || 'Live Plant Sensor'),
+          plantSummary: defaults.plantSummary || '',
+          channels: defaults.channels || 4,
+          hw: defaults.hw || '',
+          rssi: defaults.rssi ?? null,
+          isVirtualUtc: false,
+          isSelfBroadcast: isSelfEcho,
+          hasLiveMeta: Boolean(defaults.hasLiveMeta),
+          lastSeen: Date.now(),
+          msgCount: 0,
+          chStats: makeEmptyChStats(),
+          config: null,
+          patches: [null, null, null, null],
+          env: null
+        });
+      }
+      return this.feeds.get(feedId);
+    }
+
     handleIncomingPublish(topic, payloadText, isRetained = false) {
       if (!topic || !payloadText) return;
-      const parts = topic.split('/');
-      if (parts.length < 4 || parts[0] !== 'bioquad' || parts[1] !== 'feeds') return;
-      const feedId = parts[2];
-      const subType = parts[3];
+      const parsed = (Core && typeof Core.parseBiolistenerTopic === 'function')
+        ? Core.parseBiolistenerTopic(topic)
+        : null;
+      if (!parsed || parsed.kind !== 'feed') return;
+
+      const { namespace, feedId, subType } = parsed;
 
       let data = null;
       try {
@@ -785,10 +1527,6 @@
           : (data.online !== false && (!isRetained || (typeof data.ts === 'number' && Math.abs(Date.now() - data.ts) <= 25000)));
 
         if (!isFresh) {
-          // Stale retained message from a past session on public broker: wipe it off the broker and ignore it!
-          if (isRetained) {
-            this.clearRetainedTopic(topic);
-          }
           const isRouted = this.channelRoutes.some(r => r && r.feedId === feedId);
           if (!isRouted && this.feeds.has(feedId)) {
             this.feeds.delete(feedId);
@@ -815,219 +1553,278 @@
       }
 
       if (subType === 'meta') {
-        if (isRetained) {
-          this.clearRetainedTopic(topic);
-        }
         const hadPrev = this.feeds.has(feedId);
-        const prev = this.feeds.get(feedId) || {};
-        const nextName = data.name || feedId;
-        const nextLoc = isSelfEcho ? `Loopback · ${this.connectedHost || 'Broker'}` : (data.location || 'Remote Cloud Feed');
-        const nextSpecies = isSelfEcho ? 'Active Broadcast' : (data.species || 'Live Plant Sensor');
-        const nextChannels = data.channels || 4;
-        const nextPatches = Array.isArray(data.patches)
-          ? data.patches.slice(0, 4)
-          : (Array.isArray(prev.patches) ? prev.patches : [null, null, null, null]);
-        const nextPatchSig = Array.isArray(data.patches) ? JSON.stringify(nextPatches) : (prev._patchSig || '');
+        const entry = this.ensureFeedEntry(feedId, namespace, isSelfEcho, { ...data, hasLiveMeta: true });
+        const nextName = data.name || (entry.config && entry.config.info && entry.config.info.name) || feedId;
+        const nextLoc = isSelfEcho
+          ? ((this.publisherInfo && this.publisherInfo.location) || `Loopback · ${this.connectedHost || 'Broker'}`)
+          : (data.location || (entry.config && entry.config.info && entry.config.info.location) || 'Remote Cloud Feed');
+        const nextSummary = data.plantSummary || (entry.config && entry.config.plantSummary) || data.species || entry.species || 'Live Plant Sensor';
+        const nextChannels = Math.max(1, Math.min(4, parseInt(data.channels, 10) || entry.channels || 4));
         const metaEnv = (Core && typeof Core.normalizeEnvSensorPayload === 'function')
           ? Core.normalizeEnvSensorPayload(data)
           : null;
-        const nextEnv = metaEnv || prev.env || null;
 
-        const metaChanged = !hadPrev ||
-          prev.name !== nextName ||
-          prev.location !== nextLoc ||
-          prev.species !== nextSpecies ||
-          prev.channels !== nextChannels ||
-          Boolean(prev.isSelfBroadcast) !== isSelfEcho ||
-          prev._patchSig !== nextPatchSig;
+        const changed = !hadPrev ||
+          entry.namespace !== namespace ||
+          entry.name !== nextName ||
+          entry.location !== nextLoc ||
+          entry.plantSummary !== nextSummary ||
+          entry.channels !== nextChannels ||
+          !entry.hasLiveMeta;
 
-        this.feeds.set(feedId, {
-          feedId,
-          name: nextName,
-          location: nextLoc,
-          species: nextSpecies,
-          channels: nextChannels,
-          isVirtualUtc: false,
-          isSelfBroadcast: isSelfEcho,
-          lastSeen: Date.now(),
-          msgCount: prev.msgCount || 0,
-          chStats: Array.isArray(prev.chStats) && prev.chStats.length === 4 ? prev.chStats : makeEmptyChStats(),
-          patches: nextPatches,
-          _patchSig: nextPatchSig,
-          env: nextEnv
-        });
+        entry.namespace = namespace;
+        entry.name = nextName;
+        entry.location = nextLoc;
+        entry.plantSummary = nextSummary;
+        entry.species = nextSummary;
+        entry.channels = nextChannels;
+        entry.hw = data.hw || entry.hw || '';
+        if (typeof data.rssi === 'number') entry.rssi = data.rssi;
+        entry.hasLiveMeta = true;
+        entry.isSelfBroadcast = isSelfEcho;
+        entry.lastSeen = Date.now();
+        if (metaEnv) entry.env = metaEnv;
 
-        // Apply artist patches & refresh environmental sensor HUD for any local channels routed to this feed
         for (let localCh = 0; localCh < 4; localCh++) {
           const rt = this.channelRoutes[localCh];
-          if (rt && rt.feedId === feedId) {
-            if (nextEnv && window.chData && window.chData[localCh] && !window.chData[localCh].mqttEnvSensor) {
-              window.chData[localCh].mqttEnvSensor = nextEnv;
-            }
-            if (rt.followPatch !== false && metaChanged) {
-              const pObj = nextPatches[rt.remoteCh || 0];
-              if (pObj) {
-                this.applyFeedPatchToLocalChannel(localCh, feedId, rt.remoteCh || 0, pObj, false);
-              }
-            }
+          if (rt && rt.feedId === feedId && metaEnv && window.chData && window.chData[localCh]) {
+            window.chData[localCh].mqttEnvSensor = metaEnv;
           }
         }
-        if (nextEnv && typeof window.refreshAllSensorHUDs === 'function') {
+        if (metaEnv && typeof window.refreshAllSensorHUDs === 'function') {
           window.refreshAllSensorHUDs();
         }
-        if (metaChanged) {
-          this.emitUpdate();
-        } else {
-          this.emitTelemetryTick();
-        }
+        if (changed) this.emitUpdate();
+        else this.emitTelemetryTick();
         return;
       }
 
-      if (subType === 'stream') {
-        const isNewFeed = !this.feeds.has(feedId);
-        if (isNewFeed) {
-          this.feeds.set(feedId, {
-            feedId,
-            name: isSelfEcho ? this.publishName : (data.name || feedId),
-            location: isSelfEcho ? `Loopback · ${this.connectedHost || 'Broker'}` : 'Remote Cloud Stream',
-            species: isSelfEcho ? 'Active Broadcast' : 'Live Sensor',
-            channels: 4,
-            isVirtualUtc: false,
-            isSelfBroadcast: isSelfEcho,
-            lastSeen: Date.now(),
-            msgCount: 0,
-            chStats: makeEmptyChStats(),
-            patches: [null, null, null, null],
-            env: null
-          });
-        }
-        const entry = this.feeds.get(feedId);
-        if (data.name && !isSelfEcho) entry.name = data.name;
-        if (isSelfEcho) entry.isSelfBroadcast = true;
-        if (!Array.isArray(entry.chStats) || entry.chStats.length < 4) {
-          entry.chStats = makeEmptyChStats();
-        }
-        if (!Array.isArray(entry.patches) || entry.patches.length < 4) {
-          entry.patches = [null, null, null, null];
-        }
-        const rCh = Math.max(0, Math.min(3, typeof data.ch === 'number' ? data.ch : 0));
-        entry.lastSeen = Date.now();
+      if (subType === 'config') {
+        const entry = this.ensureFeedEntry(feedId, namespace, isSelfEcho, data.info || {});
+        const normCfg = (Core && typeof Core.normalizeFeedConfigPayload === 'function')
+          ? Core.normalizeFeedConfigPayload(data, entry)
+          : null;
+        if (!normCfg) return;
 
-        if (data.type === 'patch' && data.patch) {
-          entry.patches[rCh] = data.patch;
+        entry.config = normCfg;
+        entry.namespace = namespace;
+        entry.lastSeen = Date.now();
+        if (normCfg.info.name && !isSelfEcho) entry.name = normCfg.info.name;
+        if (normCfg.info.location && !isSelfEcho) entry.location = normCfg.info.location;
+        if (normCfg.plantSummary) {
+          entry.plantSummary = normCfg.plantSummary;
+          entry.species = normCfg.plantSummary;
+        }
+
+        for (let localCh = 0; localCh < 4; localCh++) {
+          const rt = this.channelRoutes[localCh];
+          if (rt && rt.feedId === feedId) {
+            this.applyFeedConfigToLocalChannel(localCh, feedId, rt.remoteCh || 0, normCfg, false);
+          }
+        }
+        this.emitUpdate();
+        return;
+      }
+
+      if (subType === 'viz') {
+        const entry = this.ensureFeedEntry(feedId, namespace, isSelfEcho);
+        entry.lastSeen = Date.now();
+        entry.msgCount = (entry.msgCount || 0) + 1;
+
+        const flowArr = Array.isArray(data.flow) ? data.flow : null;
+        const usArr = Array.isArray(data.uS) ? data.uS : null;
+        if (flowArr) {
+          for (let rCh = 0; rCh < Math.min(4, flowArr.length); rCh++) {
+            entry.chStats[rCh].vizCount = (entry.chStats[rCh].vizCount || 0) + 1;
+            entry.chStats[rCh].lastSeen = entry.lastSeen;
+          }
           for (let localCh = 0; localCh < 4; localCh++) {
             const rt = this.channelRoutes[localCh];
-            if (rt && rt.feedId === feedId && (rt.remoteCh || 0) === rCh && rt.followPatch !== false) {
-              this.applyFeedPatchToLocalChannel(localCh, feedId, rCh, data.patch, false);
+            if (!rt || rt.feedId !== feedId || this.isLocalChPlayingFileStream(localCh)) continue;
+            const rCh = rt.remoteCh || 0;
+            if (rCh < flowArr.length && this.flowInterpolator) {
+              const uVal = (usArr && rCh < usArr.length && usArr[rCh] > 0) ? usArr[rCh] : null;
+              this.flowInterpolator.pushChannelFlow(localCh, flowArr[rCh], uVal, entry.lastSeen);
+              this.ensureVizLoop();
             }
           }
-          this.emitUpdate();
-          return;
         }
+        this.emitTelemetryTick();
+        return;
+      }
 
-        if (data.type === 'env') {
-          const envObj = (Core && typeof Core.normalizeEnvSensorPayload === 'function')
-            ? Core.normalizeEnvSensorPayload(data)
-            : null;
-          entry.msgCount = (entry.msgCount || 0) + 1;
-          if (envObj) {
-            entry.env = envObj;
-            for (let localCh = 0; localCh < 4; localCh++) {
-              const rt = this.channelRoutes[localCh];
-              if (!rt || rt.feedId !== feedId) continue;
-              if (envObj.ch === null || envObj.ch === undefined || (rt.remoteCh || 0) === envObj.ch) {
-                if (window.chData && window.chData[localCh]) {
-                  window.chData[localCh].mqttEnvSensor = envObj;
-                }
-              }
-            }
-            if (typeof window.refreshAllSensorHUDs === 'function') {
-              window.refreshAllSensorHUDs();
-            }
-          }
-          if (isNewFeed) this.emitUpdate();
-          else this.emitTelemetryTick();
-          return;
-        }
-
+      if (subType === 'notes') {
+        const isNewFeed = !this.feeds.has(feedId);
+        const entry = this.ensureFeedEntry(feedId, namespace, isSelfEcho);
+        const rCh = Math.max(0, Math.min(3, typeof data.ch === 'number' ? data.ch : 0));
         const wasIdleCh = entry.chStats[rCh].msgCount === 0;
+        entry.lastSeen = Date.now();
         entry.msgCount = (entry.msgCount || 0) + 1;
         entry.chStats[rCh].msgCount += 1;
-        if (data.type === 'raw') {
-          entry.chStats[rCh].rawCount = (entry.chStats[rCh].rawCount || 0) + 1;
-        } else if (data.type === 'note') {
-          entry.chStats[rCh].noteCount = (entry.chStats[rCh].noteCount || 0) + 1;
-        }
+        entry.chStats[rCh].noteCount = (entry.chStats[rCh].noteCount || 0) + 1;
         entry.chStats[rCh].lastSeen = entry.lastSeen;
 
-        if (isNewFeed || wasIdleCh) {
-          this.emitUpdate();
-        } else {
-          this.emitTelemetryTick();
-        }
+        if (isNewFeed || wasIdleCh) this.emitUpdate();
+        else this.emitTelemetryTick();
 
-        // Dispatch incoming stream packet to any local channel routed to (feedId, rCh)
-        this.dispatchSyncedFeedPacket(feedId, data);
+        this.dispatchSyncedFeedPacket(feedId, { ...data, type: 'note', ch: rCh });
+        return;
+      }
+
+      if (subType === 'raw') {
+        const isNewFeed = !this.feeds.has(feedId);
+        const entry = this.ensureFeedEntry(feedId, namespace, isSelfEcho);
+        const rCh = Math.max(0, Math.min(3, typeof data.ch === 'number' ? data.ch : 0));
+        const wasIdleCh = entry.chStats[rCh].msgCount === 0;
+        entry.lastSeen = Date.now();
+        entry.msgCount = (entry.msgCount || 0) + 1;
+        entry.chStats[rCh].msgCount += 1;
+        entry.chStats[rCh].rawCount = (entry.chStats[rCh].rawCount || 0) + 1;
+        entry.chStats[rCh].lastSeen = entry.lastSeen;
+
+        if (isNewFeed || wasIdleCh) this.emitUpdate();
+        else this.emitTelemetryTick();
+
+        this.dispatchSyncedFeedPacket(feedId, { ...data, type: 'raw', ch: rCh });
       }
     }
 
+    // =========================================================================
+    // CHANNEL ROUTING & SPLIT LOCK CONTROLS
+    // =========================================================================
     resetChannelBuffers(localCh) {
       if (localCh >= 0 && localCh <= 3) {
         this.rawSampleQueues[localCh] = [];
         this.rawPacerStates[localCh] = null;
+        if (this.flowInterpolator) this.flowInterpolator.resetChannel(localCh);
+        this.lastWiggleFrames[localCh] = null;
+        if (typeof window.applyWiggleToSynth === 'function') {
+          window.applyWiggleToSynth(localCh, {
+            ch: localCh,
+            uS: null,
+            rawUnit: 0.5,
+            shapedUnit: 0.5,
+            cc: 74,
+            ccVal: 64,
+            ccEmit: false,
+            target: 'off',
+            enabled: false
+          });
+        }
       }
       if (window.chData && window.chData[localCh]) {
         window.chData[localCh].waveBuffer = [];
         window.chData[localCh].vizBuffer = [];
+        window.chData[localCh].vizFlowBuffer = [];
+        window.chData[localCh].lastVizFrame = null;
+        window.chData[localCh].lastVizTime = 0;
         window.chData[localCh].notes = [];
         window.chData[localCh].mqttEnvSensor = null;
       }
     }
 
-    assignRoute(localCh, feedIdOrEmpty, remoteCh = 0, followPatch = true) {
+    assignRoute(localCh, feedIdOrEmpty, remoteCh = 0, followPatch = true, namespaceOverride = null) {
       if (localCh < 0 || localCh > 3) return;
       const prev = this.channelRoutes[localCh];
       if (!feedIdOrEmpty) {
         if (prev) this.resetChannelBuffers(localCh);
         this.channelRoutes[localCh] = null;
-        this.lastAppliedPatchSig[localCh] = null;
+        this.lastAppliedBioSig[localCh] = null;
+        this.lastAppliedVoiceSig[localCh] = null;
+        this.lastAppliedWiggleSig[localCh] = null;
       } else {
         if (window.audioCtx && window.audioCtx.state === 'suspended') {
           window.audioCtx.resume().catch(() => {});
         }
         if (typeof window.ensureSynths === 'function') window.ensureSynths();
         const rCh = Math.max(0, Math.min(3, parseInt(remoteCh, 10) || 0));
+        const feed = this.feeds.get(feedIdOrEmpty);
+        const ns = namespaceOverride || (feed && feed.namespace) || 'feeds';
         const routeChanged = !prev || prev.feedId !== feedIdOrEmpty || prev.remoteCh !== rCh;
         if (routeChanged) {
           this.resetChannelBuffers(localCh);
-          this.lastAppliedPatchSig[localCh] = null;
+          this.lastAppliedBioSig[localCh] = null;
+          this.lastAppliedVoiceSig[localCh] = null;
+          this.lastAppliedWiggleSig[localCh] = null;
         }
         const shouldFollow = followPatch !== undefined ? Boolean(followPatch) : true;
         this.channelRoutes[localCh] = {
+          namespace: ns === 'featured' ? 'featured' : 'feeds',
           feedId: feedIdOrEmpty,
           remoteCh: rCh,
+          syncBio: shouldFollow,
+          syncVoice: shouldFollow,
+          syncWiggle: shouldFollow,
           followPatch: shouldFollow
         };
 
-        const feed = this.feeds.get(feedIdOrEmpty);
         if (feed && feed.env && window.chData && window.chData[localCh]) {
           window.chData[localCh].mqttEnvSensor = feed.env;
         }
 
-        if (shouldFollow) {
-          let patchObj = feed && Array.isArray(feed.patches) ? feed.patches[rCh] : null;
-          if (!patchObj && this.isPublishing && feedIdOrEmpty === this.publishFeedId) {
-            patchObj = this.captureLocalShareablePatch(rCh);
-          }
-          if (patchObj) {
-            this.applyFeedPatchToLocalChannel(localCh, feedIdOrEmpty, rCh, patchObj, true);
-          }
+        if (feed && feed.config) {
+          this.applyFeedConfigToLocalChannel(localCh, feedIdOrEmpty, rCh, feed.config, true);
         }
       }
+
+      this.syncDynamicSubscriptions();
+      this.announceListenerRoutes();
+
       if (typeof window.refreshAllSensorHUDs === 'function') {
         window.refreshAllSensorHUDs();
       }
       this.emitUpdate();
+    }
+
+    setRouteSyncBio(localCh, enable) {
+      if (localCh < 0 || localCh > 3) return false;
+      const route = this.channelRoutes[localCh];
+      if (!route) return false;
+      route.syncBio = Boolean(enable);
+      route.followPatch = Boolean(route.syncBio && route.syncVoice);
+      if (route.syncBio) {
+        this.lastAppliedBioSig[localCh] = null;
+        const feed = this.feeds.get(route.feedId);
+        if (feed && feed.config) {
+          this.applyFeedConfigToLocalChannel(localCh, route.feedId, route.remoteCh || 0, feed.config, true);
+        }
+      }
+      this.emitUpdate();
+      return route.syncBio;
+    }
+
+    setRouteSyncVoice(localCh, enable) {
+      if (localCh < 0 || localCh > 3) return false;
+      const route = this.channelRoutes[localCh];
+      if (!route) return false;
+      route.syncVoice = Boolean(enable);
+      route.followPatch = Boolean(route.syncBio && route.syncVoice);
+      if (route.syncVoice) {
+        this.lastAppliedVoiceSig[localCh] = null;
+        const feed = this.feeds.get(route.feedId);
+        if (feed && feed.config) {
+          this.applyFeedConfigToLocalChannel(localCh, route.feedId, route.remoteCh || 0, feed.config, true);
+        }
+      }
+      this.emitUpdate();
+      return route.syncVoice;
+    }
+
+    setRouteSyncWiggle(localCh, enable) {
+      if (localCh < 0 || localCh > 3) return false;
+      const route = this.channelRoutes[localCh];
+      if (!route) return false;
+      route.syncWiggle = Boolean(enable);
+      if (route.syncWiggle) {
+        this.lastAppliedWiggleSig[localCh] = null;
+        const feed = this.feeds.get(route.feedId);
+        if (feed && feed.config) {
+          this.applyFeedConfigToLocalChannel(localCh, route.feedId, route.remoteCh || 0, feed.config, true);
+        }
+      }
+      this.emitUpdate();
+      return route.syncWiggle;
     }
 
     setRouteFollowPatch(localCh, enable) {
@@ -1035,16 +1832,17 @@
       const route = this.channelRoutes[localCh];
       if (!route) return false;
       const nextFollow = Boolean(enable);
+      route.syncBio = nextFollow;
+      route.syncVoice = nextFollow;
+      route.syncWiggle = nextFollow;
       route.followPatch = nextFollow;
       if (nextFollow) {
-        this.lastAppliedPatchSig[localCh] = null;
+        this.lastAppliedBioSig[localCh] = null;
+        this.lastAppliedVoiceSig[localCh] = null;
+        this.lastAppliedWiggleSig[localCh] = null;
         const feed = this.feeds.get(route.feedId);
-        let patchObj = feed && Array.isArray(feed.patches) ? feed.patches[route.remoteCh || 0] : null;
-        if (!patchObj && this.isPublishing && route.feedId === this.publishFeedId) {
-          patchObj = this.captureLocalShareablePatch(route.remoteCh || 0);
-        }
-        if (patchObj) {
-          this.applyFeedPatchToLocalChannel(localCh, route.feedId, route.remoteCh || 0, patchObj, true);
+        if (feed && feed.config) {
+          this.applyFeedConfigToLocalChannel(localCh, route.feedId, route.remoteCh || 0, feed.config, true);
         }
       }
       this.emitUpdate();
@@ -1055,27 +1853,20 @@
       if (localCh < 0 || localCh > 3) return false;
       const route = this.channelRoutes[localCh];
       if (!route) return false;
-      return this.setRouteFollowPatch(localCh, route.followPatch === false);
+      const allSynced = Boolean(route.syncBio !== false && route.syncVoice !== false);
+      return this.setRouteFollowPatch(localCh, !allSynced);
     }
 
     toggleRoute(localCh, feedId, remoteCh = 0) {
       if (localCh < 0 || localCh > 3) return null;
-      const nextRoutes = Core && typeof Core.toggleChannelRoute === 'function'
-        ? Core.toggleChannelRoute(this.channelRoutes, localCh, feedId, remoteCh, true)
-        : (() => {
-            const copy = this.channelRoutes.slice();
-            const cur = copy[localCh];
-            const rCh = Math.max(0, Math.min(3, parseInt(remoteCh, 10) || 0));
-            copy[localCh] = (cur && cur.feedId === feedId && cur.remoteCh === rCh)
-              ? null
-              : (feedId ? { feedId: String(feedId), remoteCh: rCh, followPatch: true } : null);
-            return copy;
-          })();
-      const target = nextRoutes[localCh];
-      if (target) {
-        this.assignRoute(localCh, target.feedId, target.remoteCh, target.followPatch !== false);
-      } else {
+      const feed = feedId ? this.feeds.get(feedId) : null;
+      const ns = (feed && feed.namespace) || 'feeds';
+      const cur = this.channelRoutes[localCh];
+      const rCh = Math.max(0, Math.min(3, parseInt(remoteCh, 10) || 0));
+      if (cur && cur.feedId === feedId && cur.remoteCh === rCh) {
         this.assignRoute(localCh, null);
+      } else {
+        this.assignRoute(localCh, feedId, rCh, true, ns);
       }
       return this.channelRoutes[localCh];
     }
@@ -1085,7 +1876,11 @@
         if (this.channelRoutes[ch]) this.resetChannelBuffers(ch);
       }
       this.channelRoutes = [null, null, null, null];
-      this.lastAppliedPatchSig = [null, null, null, null];
+      this.lastAppliedBioSig = [null, null, null, null];
+      this.lastAppliedVoiceSig = [null, null, null, null];
+      this.lastAppliedWiggleSig = [null, null, null, null];
+      this.syncDynamicSubscriptions();
+      this.announceListenerRoutes();
       if (typeof window.refreshAllSensorHUDs === 'function') {
         window.refreshAllSensorHUDs();
       }
@@ -1104,6 +1899,9 @@
       );
     }
 
+    // =========================================================================
+    // SYNCED PLAYOUT & LISTENER POST-NOTE TRANSFORMER
+    // =========================================================================
     dispatchSyncedFeedPacket(feedId, packet) {
       const remoteCh = typeof packet.ch === 'number' ? packet.ch : 0;
       const matchingLocalChs = [];
@@ -1128,6 +1926,9 @@
       const baseTargetAudioTime = (window.audioCtx ? window.audioCtx.currentTime : 0) + sched.audioTimeOffsetSec;
       const feedEntry = this.feeds.get(feedId);
       const chStat = (feedEntry && Array.isArray(feedEntry.chStats)) ? feedEntry.chStats[remoteCh] : null;
+      const publisherBio = (feedEntry && feedEntry.config && Array.isArray(feedEntry.config.bio))
+        ? feedEntry.config.bio[remoteCh]
+        : null;
       const hasRawStream = Boolean(
         (feedEntry && feedEntry.isVirtualUtc) ||
         (chStat && (chStat.rawCount || 0) > 0)
@@ -1143,19 +1944,36 @@
       for (let i = 0; i < matchingLocalChs.length; i++) {
         const targetLocalCh = matchingLocalChs[i];
         const route = this.channelRoutes[targetLocalCh];
-        const isCustomMode = Boolean(route && route.followPatch === false);
+        const bioCustom = Boolean(route && route.syncBio === false);
+        const isSubscriberRole = (this.role === 'subscriber' || this.role === 'publisher');
 
         if (packet.type === 'note') {
-          // If listener switched this channel to CUSTOM and the feed provides raw biodata,
-          // let local Threshold/Window/Density/Scale evaluate the raw stream instead of sender's pre-baked notes.
-          if (isCustomMode && hasRawStream) {
+          if (isSubscriberRole && bioCustom && hasRawStream) {
             continue;
+          }
+
+          let outNote = packet.n;
+          let outVel = packet.v;
+          let outDur = packet.d || 250;
+          const synthCh = window.synthChannels ? window.synthChannels[targetLocalCh] : null;
+          const localParams = (synthCh && synthCh.params) ? synthCh.params : null;
+
+          if (bioCustom && localParams && Core && typeof Core.transformListenerNote === 'function') {
+            const transformed = Core.transformListenerNote(packet, localParams, publisherBio);
+            if (transformed.dropped) {
+              if (typeof window.triggerDensityVisualizer === 'function') {
+                window.triggerDensityVisualizer(targetLocalCh, 'drop', transformed.note, transformed.velocity, transformed.duration);
+              }
+              continue;
+            }
+            outNote = transformed.note;
+            outVel = transformed.velocity;
+            outDur = transformed.duration;
           }
 
           let chAudioTime = baseTargetAudioTime;
           let chDelayMs = Math.max(0, sched.delayMs);
-          const synthCh = window.synthChannels ? window.synthChannels[targetLocalCh] : null;
-          const quantStep = (synthCh && synthCh.params) ? Math.round(Number(synthCh.params.quantize) || 0) : 0;
+          const quantStep = localParams ? Math.round(Number(localParams.quantize) || 0) : 0;
           if (quantStep > 0 && window.bioClock && typeof window.bioClock.quantizeAudioTime === 'function') {
             chAudioTime = window.bioClock.quantizeAudioTime(baseTargetAudioTime, quantStep);
             const nowAudio = window.audioCtx ? window.audioCtx.currentTime : 0;
@@ -1163,20 +1981,29 @@
           }
 
           if (typeof window.sendMidiNote === 'function') {
-            window.sendMidiNote(targetLocalCh, packet.n, packet.v, packet.d || 250, chAudioTime);
+            window.sendMidiNote(targetLocalCh, outNote, outVel, outDur, chAudioTime);
           }
           setTimeout(() => {
             if (this.isLocalChPlayingFileStream(targetLocalCh)) return;
             if (typeof window.processBiodata === 'function') {
               window.processBiodata(
-                { ...packet, ch: targetLocalCh, _audioAlreadyScheduled: true },
+                { ...packet, ch: targetLocalCh, n: outNote, v: outVel, d: outDur, _audioAlreadyScheduled: true },
                 'mqtt'
               );
             }
           }, Math.min(4000, Math.round(chDelayMs)));
         } else if (packet.type === 'raw' && Array.isArray(packet.p) && packet.p.length > 0) {
-          const sonifyRawLocally = isCustomMode || isRawOnlyRemote;
+          const sonifyRawLocally = isSubscriberRole && (bioCustom || isRawOnlyRemote);
           this.enqueueSmoothRawPacket(targetLocalCh, packet.p, Math.max(0, sched.delayMs), sonifyRawLocally);
+
+          const hasViz = Boolean(chStat && (chStat.vizCount || 0) > 0);
+          if (!hasViz && this.flowInterpolator && Core && typeof Core.ticksToConductance === 'function') {
+            const lastTick = packet.p[packet.p.length - 1];
+            if (lastTick > 0) {
+              this.flowInterpolator.pushRawConductance(targetLocalCh, Core.ticksToConductance(lastTick), nowMs);
+              this.ensureVizLoop();
+            }
+          }
         }
       }
     }
@@ -1215,7 +2042,6 @@
         });
       }
 
-      // Strictly cap per-channel backlog so memory never grows if OS suspends tab
       if (q.length > 200) {
         q.splice(0, q.length - 140);
       }
@@ -1288,15 +2114,12 @@
       return hasRemaining;
     }
 
-    /**
-     * Deterministic UTC-Synchronized Botanical Feed Generator:
-     * Runs every 80ms; evaluates 80ms UTC slots `Math.floor(Date.now() / 80)`.
-     * Only computes packets for UTC feeds that at least one local channel is currently routed to!
-     */
+    // =========================================================================
+    // DETERMINISTIC UTC VIRTUAL BOTANICAL GENERATOR (WITH 4 Hz /viz FLOW)
+    // =========================================================================
     startVirtualUtcLoop() {
       if (this.virtualTickTimer) clearInterval(this.virtualTickTimer);
       this.virtualTickTimer = setInterval(() => {
-        // Background-tab safety drain when requestAnimationFrame is paused by the browser
         const nowPerf = (typeof performance !== 'undefined' && typeof performance.now === 'function')
           ? performance.now()
           : Date.now();
@@ -1318,6 +2141,9 @@
         if (slot === this.lastProcessedUtcSlot) return;
         this.lastProcessedUtcSlot = slot;
         const slotTimestampMs = slot * 80;
+        const vizSlot = Math.floor(nowMs / 240);
+        const emitVizNow = (vizSlot !== this.lastVirtualVizSlot);
+        if (emitVizNow) this.lastVirtualVizSlot = vizSlot;
 
         UTC_BOTANICAL_FEEDS.forEach((vf) => {
           if (!routedUtcFeedIds.has(vf.feedId)) return;
@@ -1333,7 +2159,6 @@
 
             const tSec = slotTimestampMs / 1000;
             const chSeed = vf.seed ^ (rCh * 0x9E3779B9);
-            // Multi-harmonic slow organic plant potential drift + occasional action-potential spike
             const slowWave = Math.sin(tSec * 0.42 + rCh * 1.7) * 0.55 + Math.cos(tSec * 0.13 + rCh) * 0.35;
             const microWave = Math.sin(tSec * 2.3 + rCh * 0.9) * 0.15;
             const spikeRoll = hash32(slot ^ chSeed);
@@ -1349,42 +2174,47 @@
               pulseSamples.push(ticks);
             }
 
-            this.dispatchSyncedFeedPacket(vf.feedId, {
-              type: 'raw',
-              ch: rCh,
-              ts: slotTimestampMs,
-              p: pulseSamples
-            });
+            if (this.role !== 'listener') {
+              this.dispatchSyncedFeedPacket(vf.feedId, {
+                type: 'raw',
+                ch: rCh,
+                ts: slotTimestampMs,
+                p: pulseSamples
+              });
+            }
 
-            // Deterministic UTC note generation using the exact same sample-by-sample rolling window
-            // & 150ms refractory math as ESP32 hardware and DataStreamer playback!
             const winKey = `${vf.feedId}:${rCh}`;
             if (!this.virtualWindows.has(winKey)) this.virtualWindows.set(winKey, []);
             const win = this.virtualWindows.get(winKey);
-            const localTarget = this.channelRoutes.findIndex(r => r && r.feedId === vf.feedId && r.remoteCh === rCh);
-            const synthParams = (localTarget >= 0 && window.synthChannels && window.synthChannels[localTarget])
-              ? window.synthChannels[localTarget].params
+            const pubParams = (vf.patches && vf.patches[rCh] && vf.patches[rCh].params)
+              ? vf.patches[rCh].params
               : window.defaultParams;
-            const sampleWindow = Math.max(2, Math.min(2000, Math.round(Number(synthParams?.sampleSize) || 40)));
-            const thresh = synthParams ? (synthParams.threshold || 2.0) : 2.0;
+            const sampleWindow = Math.max(2, Math.min(2000, Math.round(Number(pubParams?.sampleSize) || 40)));
+            const thresh = pubParams ? (pubParams.threshold || 2.0) : 2.0;
 
+            let latestStats = null;
+            let latestUs = 0;
             for (let s = 0; s < pulseSamples.length; s++) {
-              const rVal = (Core && typeof Core.ticksToConductance === 'function') ? Core.ticksToConductance(pulseSamples[s]) : (1e6 / Math.max(100, (pulseSamples[s] / (240e6 * Math.LN2 * 4.7e-9)) - 3900));
+              const rVal = (Core && typeof Core.ticksToConductance === 'function')
+                ? Core.ticksToConductance(pulseSamples[s])
+                : (1e6 / Math.max(100, (pulseSamples[s] / (240e6 * Math.LN2 * 4.7e-9)) - 3900));
+              latestUs = rVal;
               win.push(rVal);
               while (win.length > sampleWindow) win.shift();
 
               if (win.length >= Math.min(10, sampleWindow) && Core && typeof Core.evaluateBioSampleWindow === 'function') {
                 const stats = Core.evaluateBioSampleWindow(win, rVal, thresh, true);
+                latestStats = stats;
                 const sampleTs = slotTimestampMs - 80 + (s + 1) * 16;
                 const lastTrig = this.virtualLastTriggerMs.get(winKey) || 0;
                 if (stats.isOverThreshold && (sampleTs - lastTrig > 150)) {
                   const mapped = Core.sonifyBioSample(
                     stats,
                     rVal,
-                    synthParams,
+                    pubParams,
                     hash32((slot * 8 + s + 777) ^ chSeed)
                   );
-                  const densityPass = (hash32((slot * 8 + s + 999) ^ chSeed) * 100) <= (synthParams?.density ?? 100);
+                  const densityPass = (hash32((slot * 8 + s + 999) ^ chSeed) * 100) <= (pubParams?.density ?? 100);
                   if (densityPass) {
                     this.virtualLastTriggerMs.set(winKey, sampleTs);
                     this.dispatchSyncedFeedPacket(vf.feedId, {
@@ -1395,14 +2225,18 @@
                       v: mapped.velocity,
                       d: mapped.duration
                     });
-                  } else if (typeof window.triggerDensityVisualizer === 'function') {
-                    for (let lCh = 0; lCh < 4; lCh++) {
-                      const rt = this.channelRoutes[lCh];
-                      if (rt && rt.feedId === vf.feedId && rt.remoteCh === rCh && rt.followPatch !== false && !this.isLocalChPlayingFileStream(lCh)) {
-                        window.triggerDensityVisualizer(lCh, 'drop', mapped.note, mapped.velocity, mapped.duration);
-                      }
-                    }
                   }
+                }
+              }
+            }
+
+            if (emitVizNow && latestStats && this.flowInterpolator && Core && typeof Core.computeTanhFlow === 'function') {
+              const flowVal = Core.computeTanhFlow(latestUs, latestStats.mean, latestStats.rawStdev);
+              for (let lCh = 0; lCh < 4; lCh++) {
+                const rt = this.channelRoutes[lCh];
+                if (rt && rt.feedId === vf.feedId && rt.remoteCh === rCh && !this.isLocalChPlayingFileStream(lCh)) {
+                  this.flowInterpolator.pushChannelFlow(lCh, flowVal, Math.round(latestUs * 10) / 10, nowMs);
+                  this.ensureVizLoop();
                 }
               }
             }
@@ -1440,10 +2274,13 @@
         if (Boolean(a.isSelfBroadcast) !== Boolean(b.isSelfBroadcast)) {
           return a.isSelfBroadcast ? -1 : 1;
         }
-        return 0;
+        const aFeat = a.namespace === 'featured' ? 0 : 1;
+        const bFeat = b.namespace === 'featured' ? 0 : 1;
+        return aFeat - bFeat;
       });
 
       return {
+        role: this.role,
         brokerUrl: this.brokerUrl,
         brokerUser: this.brokerUser,
         hasBrokerPass: Boolean(this.brokerPass),
@@ -1456,12 +2293,16 @@
         echoCount: this.echoCount,
         lastRttMs: this.lastRttMs,
         lastTopic: this.lastTopic,
+        activeSubCount: this.activeFeedTopics.size,
         isPublishing: this.isPublishing,
+        publishNamespace: this.publishNamespace,
         publishFeedId: this.publishFeedId,
         publishName: this.publishName,
+        publisherInfo: this.publisherInfo,
         txChStats: this.txChStats.map(s => ({ ...s })),
         playoutBufferMs: this.playoutBufferMs,
-        channelRoutes: this.channelRoutes.slice(),
+        channelRoutes: this.channelRoutes.map(r => (r ? { ...r } : null)),
+        wiggleConfigs: [0, 1, 2, 3].map(ch => this.getChannelWiggleConfig(ch)),
         activeRouteCount: this.getActiveRouteCount(),
         feeds: sortedFeeds,
         syncStats: this.getAggregateSyncStats()
@@ -1477,14 +2318,19 @@
       if (!forceImmediate && now - this.lastTelemetryEmitMs < 250) return;
       this.lastTelemetryEmitMs = now;
       window.dispatchEvent(new CustomEvent('bioquad_mqtt_telemetry'));
+      window.dispatchEvent(new CustomEvent('biolistener_mqtt_telemetry'));
     }
 
     emitUpdate() {
       const state = this.getState();
       window.dispatchEvent(new CustomEvent('bioquad_feeds_update', { detail: state }));
+      window.dispatchEvent(new CustomEvent('biolistener_feeds_update', { detail: state }));
     }
   }
 
   window.BROKER_PRESETS = BROKER_PRESETS;
-  window.bioquadFeeds = new BioquadFeedsManager();
+  window.ROLE_DEFAULT_USERS = ROLE_DEFAULT_USERS;
+  const instance = new BioListenerFeedsManager();
+  window.bioListenerFeeds = instance;
+  window.bioquadFeeds = instance; // Backwards-compatible alias for existing modules
 })(window);

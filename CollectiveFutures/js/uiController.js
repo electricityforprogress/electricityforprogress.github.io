@@ -489,12 +489,13 @@ window.openHwFeedInStream = function() {
     const idEl = document.getElementById('hw-mqtt-id');
 
     const rawHost = hostEl ? hostEl.value : 'test.mosquitto.org';
-    const curWss = (window.bioquadFeeds && window.bioquadFeeds.brokerUrl) ? window.bioquadFeeds.brokerUrl : '';
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+    const curWss = (feeds && feeds.brokerUrl) ? feeds.brokerUrl : '';
     const targetWss = (Core && typeof Core.resolveWssUrlForHardwareHost === 'function')
         ? Core.resolveWssUrlForHardwareHost(rawHost, window.hwNetFormState.tls, curWss)
-        : 'wss://test.mosquitto.org:8081/mqtt';
+        : 'wss://mqtt.electricityforprogress.com';
 
-    if (window.bioquadFeeds) {
+    if (feeds) {
         const hwUser = muserEl ? muserEl.value.trim() : '';
         const hwPass = mpassEl ? mpassEl.value : '';
         if (hwUser) {
@@ -502,12 +503,12 @@ window.openHwFeedInStream = function() {
             const streamPassEl = document.getElementById('mqtt-broker-pass-input');
             if (streamUserEl) streamUserEl.value = hwUser;
             if (streamPassEl && hwPass) streamPassEl.value = hwPass;
-            window.bioquadFeeds.setBrokerCredentials(hwUser, hwPass || window.bioquadFeeds.brokerPass || '');
+            feeds.setBrokerCredentials(hwUser, hwPass || feeds.brokerPass || '');
             if (typeof window.toggleMqttAuthRow === 'function') window.toggleMqttAuthRow(true);
         }
         const brokerInput = document.getElementById('mqtt-broker-url-input');
         if (brokerInput) brokerInput.value = targetWss;
-        window.bioquadFeeds.switchBroker(targetWss);
+        feeds.switchBroker(targetWss);
     }
 
     const searchEl = document.getElementById('stream-dir-search');
@@ -568,6 +569,9 @@ const paramFormats = {
     'noteMax': v => { let m = Math.round(v); return `MAX: ${['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][m%12]}${Math.floor(m/12)-2}`; },
     'velMin': v => `MIN: ${Math.round(v)}`,
     'velMax': v => `MAX: ${Math.round(v)}`,
+    'wiggleMin': v => `MIN: ${Math.round(v)}`,
+    'wiggleMax': v => `MAX: ${Math.round(v)}`,
+    'smooth': v => `SMOOTH: ${Math.round(v * 100)}%`,
     'threshold': v => v.toFixed(2) + 'x',
     'threshMax': v => 'MAX: ' + v.toFixed(2) + 'x',
     'default': v => v.toFixed(2)
@@ -601,25 +605,6 @@ function hideTooltip() {
 }
 
 document.addEventListener('input', (e) => {
-    if (e.target.id && (e.target.id.toLowerCase().includes('thresh') || e.target.id.toLowerCase().includes('window'))) {
-        let ch = activeSynthIndex;
-        let match = e.target.id.match(/\d+/);
-        if (match) ch = parseInt(match[0]);
-        
-        if (synthChannels[ch]) {
-            if (e.target.id.toLowerCase().includes('thresh')) {
-                synthChannels[ch].params.threshold = parseFloat(e.target.value);
-                let vEl = document.getElementById(`ch-val-thresh-${ch}`);
-                if (vEl) vEl.innerText = parseFloat(e.target.value).toFixed(2) + 'x';
-            } else {
-                synthChannels[ch].params.sampleSize = parseInt(e.target.value);
-                let wEl = document.getElementById(`ch-val-window-${ch}`);
-                if (wEl) wEl.innerText = e.target.value;
-            }
-            window.debouncedHardwareSync(ch);
-        }
-    }
-
     if (e.target.classList.contains('v-slider') || e.target.classList.contains('dual-slider-input')) {
 
         let slider = e.target;
@@ -642,6 +627,8 @@ document.addEventListener('input', (e) => {
         else if (slider.id === 'ui-note-max') param = 'noteMax';
         else if (slider.id === 'ui-vel-min') param = 'velMin';
         else if (slider.id === 'ui-vel-max') param = 'velMax';
+        else if (slider.id === 'ui-wiggle-min') param = 'wiggleMin';
+        else if (slider.id === 'ui-wiggle-max') param = 'wiggleMax';
         
         let rect = slider.getBoundingClientRect();
         let x, y;
@@ -671,7 +658,7 @@ function hydrateLoadedChannelParams(rawParams) {
     const base = window.defaultParams ? JSON.parse(JSON.stringify(window.defaultParams)) : {};
     const src = (rawParams && typeof rawParams === 'object') ? JSON.parse(JSON.stringify(rawParams)) : {};
     const merged = Object.assign(base, src);
-    ['sources', 'filter', 'lfo', 'pitchLfo', 'filterLfo', 'ampLfo', 'env', 'pitchEnv', 'filterEnv', 'ampEnv', 'fx'].forEach(k => {
+    ['sources', 'filter', 'lfo', 'pitchLfo', 'filterLfo', 'ampLfo', 'env', 'pitchEnv', 'filterEnv', 'ampEnv', 'fx', 'wiggle'].forEach(k => {
         if (base[k] && typeof base[k] === 'object') {
             merged[k] = Object.assign({}, base[k], (src[k] && typeof src[k] === 'object') ? src[k] : {});
             if (k === 'sources') {
@@ -680,6 +667,10 @@ function hydrateLoadedChannelParams(rawParams) {
             }
         }
     });
+    const Core = window.BioListenerCore || window.BioQuadCore;
+    if (Core && typeof Core.normalizeWiggleConfig === 'function') {
+        merged.wiggle = Core.normalizeWiggleConfig(merged.wiggle);
+    }
     if (src.activeScaleBits === undefined) {
         delete merged.activeScaleBits;
     }
@@ -730,6 +721,68 @@ window.applyRemotePatchToChannel = function(chIdx, remotePatch) {
         if (activeSynthIndex === chIdx) {
             if (typeof updateChannelPresetDropdowns === 'function') updateChannelPresetDropdowns();
             if (typeof syncUI === 'function') syncUI();
+        }
+        return true;
+    } finally {
+        window.isApplyingRemotePatch = false;
+    }
+};
+
+window.applyRemoteConfigSectionToChannel = function(localCh, sectionData, sectionType = 'all', patchName = null) {
+    if (localCh < 0 || localCh > 3 || !sectionData) return false;
+    if (typeof window.ensureSynths === 'function') window.ensureSynths();
+    if (!synthChannels || !synthChannels[localCh]) return false;
+
+    const Core = window.BioListenerCore || window.BioQuadCore;
+    window.isApplyingRemotePatch = true;
+    try {
+        const sc = synthChannels[localCh];
+        const merged = (Core && typeof Core.mergeRemoteConfigSectionIntoLocal === 'function')
+            ? Core.mergeRemoteConfigSectionIntoLocal(sc.params, sectionData, sectionType, window.defaultParams)
+            : hydrateLoadedChannelParams(Object.assign({}, sc.params, sectionData.params || sectionData));
+
+        if ((sectionType === 'bio' || sectionType === 'all') && typeof window.normalizeScaleParams === 'function') {
+            window.normalizeScaleParams(merged);
+        }
+
+        sc.params = merged;
+
+        if (sectionType === 'voice' || sectionType === 'all') {
+            const resolvedName = patchName || (sectionData && (sectionData.patchName || sectionData.preset)) || sc.patchName || 'INIT';
+            sc.patchName = String(resolvedName).trim() || 'INIT';
+            sc.isDirty = false;
+        }
+
+        if (typeof sc.applyParams === 'function') {
+            sc.applyParams();
+        }
+
+        if (sectionType === 'bio' || sectionType === 'all') {
+            const threshVal = Math.max(1.0, Math.min(10.0, Number(sc.params.threshold) || 2.0));
+            const maxScale = Math.max(threshVal, Number(sc.params.threshMax) || 5.0);
+            sc.params.threshold = threshVal;
+            sc.params.threshMax = maxScale;
+
+            const miniT = document.getElementById(`ch-mini-thresh-${localCh}`);
+            const miniV = document.getElementById(`ch-val-thresh-${localCh}`);
+            const maxBtn = document.getElementById(`ch-max-btn-${localCh}`);
+            if (miniT) {
+                miniT.max = maxScale.toFixed(2);
+                miniT.value = threshVal.toFixed(2);
+            }
+            if (miniV) miniV.innerText = threshVal.toFixed(2) + 'x';
+            if (maxBtn) maxBtn.innerText = `${maxScale.toFixed(2)}x`;
+
+            const miniW = document.getElementById(`ch-window-${localCh}`);
+            const miniWV = document.getElementById(`ch-val-window-${localCh}`);
+            if (miniW) miniW.value = sc.params.sampleSize;
+            if (miniWV) miniWV.innerText = sc.params.sampleSize;
+        }
+
+        if (activeSynthIndex === localCh) {
+            if (typeof updateChannelPresetDropdowns === 'function') updateChannelPresetDropdowns();
+            if (typeof syncUI === 'function') syncUI();
+            if (typeof syncPianoUI === 'function') syncPianoUI();
         }
         return true;
     } finally {
@@ -975,6 +1028,44 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     if(vMin) vMin.addEventListener('input', updateVel);
     if(vMax) vMax.addEventListener('input', updateVel);
+
+    const wMin = document.getElementById('ui-wiggle-min'), wMax = document.getElementById('ui-wiggle-max');
+    const updateWiggleRange = () => {
+        if (!wMin || !wMax) return;
+        const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+        const curCfg = (feeds && typeof feeds.getChannelWiggleConfig === 'function')
+            ? feeds.getChannelWiggleConfig(activeSynthIndex)
+            : { enabled: false, cc: 74, range: 1.0, offset: 0.0, smooth: 0.5, target: 'filter.cutoff' };
+        let minCC = Math.max(0, Math.min(127, parseInt(wMin.value, 10) || 0));
+        let maxCC = Math.max(0, Math.min(127, parseInt(wMax.value, 10) || 127));
+        if (minCC > maxCC) { const t = minCC; minCC = maxCC; maxCC = t; }
+        const inverted = Number(curCfg.range) < 0;
+        const lo = minCC / 127;
+        const hi = maxCC / 127;
+        const absRange = Math.max(0, Math.min(1, hi - lo));
+        const range = inverted ? -absRange : absRange;
+        const offset = Math.max(-0.5, Math.min(0.5, ((lo + hi) * 0.5) - 0.5));
+
+        const wFill = document.getElementById('wiggle-range-fill');
+        const wText = document.getElementById('ui-wiggle-range-text');
+        if (wFill) {
+            wFill.style.left = (minCC / 127 * 100) + '%';
+            wFill.style.width = ((maxCC - minCC) / 127 * 100) + '%';
+        }
+        if (wText) {
+            wText.textContent = inverted ? `${maxCC} ↔ ${minCC}` : `${minCC} ↔ ${maxCC}`;
+        }
+        if (feeds && typeof feeds.setChannelWiggleConfig === 'function') {
+            window._isDraggingWiggleRange = true;
+            try {
+                feeds.setChannelWiggleConfig(activeSynthIndex, { range, offset });
+            } finally {
+                window._isDraggingWiggleRange = false;
+            }
+        }
+    };
+    if (wMin) wMin.addEventListener('input', updateWiggleRange);
+    if (wMax) wMax.addEventListener('input', updateWiggleRange);
 
     const syncQuantizeTicksUI = (val) => {
         const ticksWrap = document.getElementById('ui-quantize-ticks');
@@ -1309,6 +1400,18 @@ function triggerLED(index) {
     window.triggerChannelLED(index);
 }
 
+window.sendHardwareVoice = function(chIdx, patchName) {
+    if (typeof window.isHardwareConnected === 'function' && !window.isHardwareConnected()) return false;
+    if (typeof window.sendHardwareCommand !== 'function') return false;
+    const slug = String(patchName || '')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, '_')
+        .replace(/[^a-z0-9_-]/g, '')
+        .slice(0, 24);
+    return window.sendHardwareCommand(`VOICE:${chIdx},${slug}\n`);
+};
+
 // --- ADDITIVE HARDWARE SYNC PROTOCOL ---
 window.syncParamsToHardware = function(chIdx) {
     if (!synthChannels[chIdx]) return;
@@ -1350,6 +1453,9 @@ window.syncParamsToHardware = function(chIdx) {
     
     const mask = typeof window.encodeScaleMask === 'function' ? window.encodeScaleMask(p.activeScaleBits) : 0x0FFF;
     if (typeof window.sendHardwareScale === 'function') window.sendHardwareScale(chIdx, mask);
+    if (!window.isBootstrappingPresets && !window.isApplyingRemotePatch && typeof window.sendHardwareVoice === 'function') {
+    	window.sendHardwareVoice(targetCh, name);
+	}			
 };
 
 function updateActiveSynth(param, value) {
@@ -1758,7 +1864,7 @@ function loadPreset(name, options = {}) {
     if (typeof window.syncMixerControlsUI === 'function') window.syncMixerControlsUI();
     if (typeof updateChannelPresetDropdowns === 'function') updateChannelPresetDropdowns();
     syncUI();
-    window.recordPerfSnapshotDelta(null);
+    window.recordPerfSnapshotDelta(null, 'all');
 
     for (let i=0; i<4; i++) {
         if (typeof window.syncParamsToHardware === 'function') window.syncParamsToHardware(i);
@@ -1898,6 +2004,20 @@ function updateNestedSynth(group, param, value) {
         window.globalFX[fxType][param] = parsed;
         if (window.masterFX) window.masterFX.updateParams(window.globalFX);
         window.recordPerfParam(0, `globalFX.${fxType}.${param}`, parsed, false);
+        return;
+    }
+
+    if (group === 'wiggle') {
+        const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+        const parsed = isNaN(value) ? value : parseFloat(value);
+        if (feeds && typeof feeds.setChannelWiggleConfig === 'function') {
+            feeds.setChannelWiggleConfig(activeSynthIndex, { [param]: parsed });
+        } else if (synthChannels[activeSynthIndex] && synthChannels[activeSynthIndex].params) {
+            if (!synthChannels[activeSynthIndex].params.wiggle) {
+                synthChannels[activeSynthIndex].params.wiggle = { enabled: false, cc: 74, range: 1.0, offset: 0.0, smooth: 0.5, target: 'filter.cutoff' };
+            }
+            synthChannels[activeSynthIndex].params.wiggle[param] = parsed;
+        }
         return;
     }
     
@@ -2128,6 +2248,13 @@ function syncUI() {
         } 
         else if (group === 'lfo' && p[activeLfoView]) val = p[activeLfoView][param];
         else if (group === 'env' && p[activeEnvView]) val = p[activeEnvView][param];
+        else if (group === 'wiggle') {
+            const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+            const wCfg = (feeds && typeof feeds.getChannelWiggleConfig === 'function')
+                ? feeds.getChannelWiggleConfig(activeSynthIndex)
+                : (p.wiggle || { smooth: 0.5 });
+            val = wCfg ? wCfg[param] : undefined;
+        }
         else if (group === 'fx' && p.fx) val = p.fx[param];
         else if (group === 'filter' && p.filter) val = p.filter[param];
         else if (group === 'sources' && p.sources) { const keys = param.split('.'); val = p.sources[keys[0]][keys[1]]; }
@@ -2171,17 +2298,145 @@ function syncUI() {
     if (typeof updateChannelPresetDropdowns === 'function') {
         updateChannelPresetDropdowns();
     }
+    if (typeof window.syncWiggleCardUI === 'function') {
+        window.syncWiggleCardUI();
+    }
     syncPianoUI();
 }
 
+// --- WIGGLY CC SYNTH CARD CONTROLLER ---
+window.syncWiggleCardUI = function() {
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+    const sc = synthChannels && synthChannels[activeSynthIndex];
+    const cfg = (feeds && typeof feeds.getChannelWiggleConfig === 'function')
+        ? feeds.getChannelWiggleConfig(activeSynthIndex)
+        : ((sc && sc.params && sc.params.wiggle) || { enabled: false, cc: 74, range: 1.0, offset: 0.0, smooth: 0.5, target: 'filter.cutoff' });
+
+    const card = document.getElementById('card-wiggle');
+    if (card) card.classList.toggle('is-wiggle-on', Boolean(cfg.enabled));
+
+    const enBtn = document.getElementById('btn-wiggle-enable');
+    if (enBtn) {
+        const isOn = Boolean(cfg.enabled);
+        enBtn.textContent = isOn ? 'ON' : 'OFF';
+        enBtn.classList.toggle('is-on', isOn);
+        enBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+    }
+
+    const ccInput = document.getElementById('ui-wiggle-cc');
+    const ccNum = Math.max(0, Math.min(127, parseInt(cfg.cc, 10) || 74));
+    if (ccInput && document.activeElement !== ccInput) {
+        ccInput.value = String(ccNum);
+    }
+
+    const warnEl = document.getElementById('ui-wiggle-cc-warn');
+    if (warnEl) {
+        const Core = window.BioListenerCore || window.BioQuadCore;
+        const isReserved = Boolean(Core && typeof Core.isReservedHardwareConfigCC === 'function' && Core.isReservedHardwareConfigCC(ccNum));
+        warnEl.style.display = isReserved ? 'inline-flex' : 'none';
+    }
+
+    const targetSel = document.getElementById('ui-wiggle-target');
+    if (targetSel) {
+        const rawT = String(cfg.target || 'filter.cutoff');
+        const aliasMap = { 'lfo.depth': 'filterLfo.depth', 'lfo.rate': 'filterLfo.rate' };
+        const tVal = aliasMap[rawT] || rawT;
+        const hasOpt = Array.from(targetSel.options || []).some(o => o.value === tVal);
+        targetSel.value = hasOpt ? tVal : 'filter.cutoff';
+    }
+
+    const r = Number.isFinite(Number(cfg.range)) ? Number(cfg.range) : 1.0;
+    const o = Number.isFinite(Number(cfg.offset)) ? Number(cfg.offset) : 0.0;
+    const inverted = r < 0;
+    const invBtn = document.getElementById('btn-wiggle-invert');
+    if (invBtn) {
+        invBtn.classList.toggle('is-active', inverted);
+        invBtn.setAttribute('aria-pressed', inverted ? 'true' : 'false');
+    }
+
+    if (!window._isDraggingWiggleRange) {
+        const absRange = Math.min(1, Math.abs(r));
+        const lo = Math.max(0, Math.min(1, 0.5 + o - absRange * 0.5));
+        const hi = Math.max(0, Math.min(1, 0.5 + o + absRange * 0.5));
+        const minCC = Math.round(lo * 127);
+        const maxCC = Math.round(hi * 127);
+
+        const wMin = document.getElementById('ui-wiggle-min');
+        const wMax = document.getElementById('ui-wiggle-max');
+        const wFill = document.getElementById('wiggle-range-fill');
+        const wText = document.getElementById('ui-wiggle-range-text');
+        if (wMin) wMin.value = String(minCC);
+        if (wMax) wMax.value = String(maxCC);
+        if (wFill) {
+            wFill.style.left = (minCC / 127 * 100) + '%';
+            wFill.style.width = ((maxCC - minCC) / 127 * 100) + '%';
+        }
+        if (wText) {
+            wText.textContent = inverted ? `${maxCC} ↔ ${minCC}` : `${minCC} ↔ ${maxCC}`;
+        }
+    }
+
+    const smoothKnob = document.getElementById('ui-wiggle-smooth-knob');
+    if (smoothKnob) {
+        const smVal = Math.max(0, Math.min(1, Number.isFinite(Number(cfg.smooth)) ? Number(cfg.smooth) : 0.5));
+        smoothKnob.dataset.val = String(smVal);
+        const dial = smoothKnob.querySelector('.knob-dial');
+        if (dial) dial.style.transform = `rotate(${-135 + (smVal * 270)}deg)`;
+    }
+};
+
+window.toggleActiveWiggleEnable = function() {
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+    if (!feeds || typeof feeds.getChannelWiggleConfig !== 'function') return;
+    const cur = feeds.getChannelWiggleConfig(activeSynthIndex);
+    feeds.setChannelWiggleConfig(activeSynthIndex, { enabled: !cur.enabled });
+    window.syncWiggleCardUI();
+};
+
+window.toggleActiveWiggleInvert = function() {
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+    if (!feeds || typeof feeds.getChannelWiggleConfig !== 'function') return;
+    const cur = feeds.getChannelWiggleConfig(activeSynthIndex);
+    const nextRange = cur.range === 0 ? -1.0 : -cur.range;
+    feeds.setChannelWiggleConfig(activeSynthIndex, { range: nextRange });
+    window.syncWiggleCardUI();
+};
+
+window.updateActiveWiggleCC = function(rawVal) {
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+    const parsed = parseInt(rawVal, 10);
+    if (isNaN(parsed)) return;
+    const cc = Math.max(0, Math.min(127, parsed));
+    if (feeds && typeof feeds.setChannelWiggleConfig === 'function') {
+        feeds.setChannelWiggleConfig(activeSynthIndex, { cc });
+    }
+    window.syncWiggleCardUI();
+};
+
+window.updateActiveWiggleTarget = function(val) {
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+    if (feeds && typeof feeds.setChannelWiggleConfig === 'function') {
+        feeds.setChannelWiggleConfig(activeSynthIndex, { target: String(val || 'off') });
+    }
+    window.syncWiggleCardUI();
+};
+
+window.addEventListener('biolistener_feeds_update', () => {
+    if (typeof window.syncWiggleCardUI === 'function' && !window._isDraggingWiggleRange) {
+        window.syncWiggleCardUI();
+    }
+});
+
 // --- CHANNEL PRESET ENGINE ---
 let globalChannelPresets = {};
+window.globalChannelPresets = globalChannelPresets;
 
 function loadChannelPresetsFromStorage() {
     try {
         const stored = localStorage.getItem('biodataChannelPresets');
-        if (stored) globalChannelPresets = JSON.parse(stored);
+        if (stored) globalChannelPresets = JSON.parse(stored) || {};
     } catch(e) { console.error("Error loading channel presets", e); }
+    window.globalChannelPresets = globalChannelPresets;
     
     Object.keys(globalChannelPresets).forEach(key => {
         if (globalChannelPresets[key] && globalChannelPresets[key].params) {
@@ -2288,44 +2543,67 @@ function loadChannelPreset(ch, name, options = {}) {
     const targetCh = Math.max(0, Math.min(3, parseInt(ch ?? activeSynthIndex, 10) || 0));
 
     const presetData = globalChannelPresets[name];
+    const Core = window.BioListenerCore || window.BioQuadCore;
+    const includeBio = Boolean(options && options.includeBio);
 
     if (presetData.params && synthChannels[targetCh]) {
-        synthChannels[targetCh].params = hydrateLoadedChannelParams(presetData.params);
+        if (includeBio) {
+            synthChannels[targetCh].params = hydrateLoadedChannelParams(presetData.params);
+        } else if (Core && typeof Core.mergeRemoteConfigSectionIntoLocal === 'function') {
+            // Voice-only merge: swaps synth timbre/modulation/FX while preserving
+            // plant bio/note parameters (scale, range, density, threshold, window) and mixer routing.
+            const hydratedVoiceSrc = hydrateLoadedChannelParams(presetData.params);
+            synthChannels[targetCh].params = Core.mergeRemoteConfigSectionIntoLocal(
+                synthChannels[targetCh].params,
+                hydratedVoiceSrc,
+                'voice',
+                window.defaultParams
+            );
+        } else {
+            const cur = synthChannels[targetCh].params;
+            const src = hydrateLoadedChannelParams(presetData.params);
+            cur.glide = src.glide;
+            ['sources', 'filter', 'lfo', 'pitchLfo', 'filterLfo', 'ampLfo', 'env', 'pitchEnv', 'filterEnv', 'ampEnv', 'fx'].forEach(k => {
+                if (src[k]) cur[k] = JSON.parse(JSON.stringify(src[k]));
+            });
+        }
         synthChannels[targetCh].applyParams();
 
-        if (synthChannels[targetCh].channelOut) {
-            synthChannels[targetCh].channelOut.gain.value = synthChannels[targetCh].params.muted ? 0 : synthChannels[targetCh].params.mixVol;
+        if (includeBio) {
+            if (synthChannels[targetCh].channelOut) {
+                synthChannels[targetCh].channelOut.gain.value = synthChannels[targetCh].params.muted ? 0 : synthChannels[targetCh].params.mixVol;
+            }
+
+            let volSlider = document.getElementById(`ch-vol-${targetCh}`);
+            if (volSlider) volSlider.value = synthChannels[targetCh].params.mixVol;
+            let muteBtn = document.getElementById(`mute-btn-${targetCh}`);
+            if (muteBtn) {
+                muteBtn.style.backgroundColor = synthChannels[targetCh].params.muted ? 'var(--red)' : 'transparent';
+                muteBtn.style.color = synthChannels[targetCh].params.muted ? '#000' : 'var(--text)';
+            }
+
+            let midiSel = document.getElementById(`ui-midi-ch-${targetCh}`);
+            if (midiSel) midiSel.value = synthChannels[targetCh].params.midiOutCh;
+
+            let maxScale = synthChannels[targetCh].params.threshMax || 5.0;
+            let miniT = document.getElementById(`ch-mini-thresh-${targetCh}`);
+            let miniV = document.getElementById(`ch-val-thresh-${targetCh}`);
+            let maxBtn = document.getElementById(`ch-max-btn-${targetCh}`);
+            if (miniT) {
+                miniT.max = maxScale.toString();
+                miniT.value = synthChannels[targetCh].params.threshold;
+            }
+            if (miniV) miniV.innerText = parseFloat(synthChannels[targetCh].params.threshold).toFixed(2) + 'x';
+            if (maxBtn) maxBtn.innerText = `${maxScale.toFixed(2)}x`;
+
+            let miniW = document.getElementById(`ch-window-${targetCh}`);
+            let miniWV = document.getElementById(`ch-val-window-${targetCh}`);
+            if (miniW) miniW.value = synthChannels[targetCh].params.sampleSize;
+            if (miniWV) miniWV.innerText = synthChannels[targetCh].params.sampleSize;
         }
-
-        let volSlider = document.getElementById(`ch-vol-${targetCh}`);
-        if (volSlider) volSlider.value = synthChannels[targetCh].params.mixVol;
-        let muteBtn = document.getElementById(`mute-btn-${targetCh}`);
-        if (muteBtn) {
-            muteBtn.style.backgroundColor = synthChannels[targetCh].params.muted ? 'var(--red)' : 'transparent';
-            muteBtn.style.color = synthChannels[targetCh].params.muted ? '#000' : 'var(--text)';
-        }
-
-        let midiSel = document.getElementById(`ui-midi-ch-${targetCh}`);
-        if (midiSel) midiSel.value = synthChannels[targetCh].params.midiOutCh;
-
-        let maxScale = synthChannels[targetCh].params.threshMax || 5.0;
-        let miniT = document.getElementById(`ch-mini-thresh-${targetCh}`);
-        let miniV = document.getElementById(`ch-val-thresh-${targetCh}`);
-        let maxBtn = document.getElementById(`ch-max-btn-${targetCh}`);
-        if (miniT) {
-            miniT.max = maxScale.toString();
-            miniT.value = synthChannels[targetCh].params.threshold;
-        }
-        if (miniV) miniV.innerText = parseFloat(synthChannels[targetCh].params.threshold).toFixed(2) + 'x';
-        if (maxBtn) maxBtn.innerText = `${maxScale.toFixed(2)}x`;
-
-        let miniW = document.getElementById(`ch-window-${targetCh}`);
-        let miniWV = document.getElementById(`ch-val-window-${targetCh}`);
-        if (miniW) miniW.value = synthChannels[targetCh].params.sampleSize;
-        if (miniWV) miniWV.innerText = synthChannels[targetCh].params.sampleSize;
     }
 
-    if (presetData.config && chData[targetCh]) {
+    if (includeBio && presetData.config && chData[targetCh]) {
         chData[targetCh].config = JSON.parse(JSON.stringify(presetData.config));
         let z = document.getElementById(`ch-zoom-${targetCh}`);
         let s = document.getElementById(`ch-smooth-${targetCh}`);
@@ -2353,14 +2631,20 @@ function loadChannelPreset(ch, name, options = {}) {
         updateChannelPresetDropdowns();
     }
     if (typeof window.syncMixerControlsUI === 'function') window.syncMixerControlsUI();
-    window.recordPerfSnapshotDelta(targetCh);
+    window.recordPerfSnapshotDelta(targetCh, includeBio ? 'all' : 'voicePreset');
+
+	if (!window.isBootstrappingPresets && !window.isApplyingRemotePatch && typeof window.sendHardwareVoice === 'function') {
+    	window.sendHardwareVoice(targetCh, name);
+	}	
 
     setTimeout(() => {
         const widget = document.getElementById('active-voice-preset-widget');
         if (widget) widget.classList.remove('show');
     }, 150);
 
-    window.debouncedHardwareSync(targetCh);
+    if (includeBio) {
+        window.debouncedHardwareSync(targetCh);
+    }
 }
 
 function deleteChannelPreset(ch) {
@@ -2403,30 +2687,7 @@ window.markChannelDirty = function(ch) {
     }
 };
 
-const catchVisualizerSliders = (e) => {
-    if (e.target.id && (e.target.id.includes('mini-thresh') || e.target.id.includes('window'))) {
-        let ch = parseInt(e.target.id.replace(/[^\d]/g, ''));
-        if (!isNaN(ch) && synthChannels[ch]) {
-            if (e.target.id.includes('thresh')) {
-                let maxLimit = Math.min(10.0, Math.max(1.0, synthChannels[ch].params.threshMax || 5.0));
-                let val = Math.max(1.0, Math.min(maxLimit, Math.min(10.0, parseFloat(e.target.value))));
-                synthChannels[ch].params.threshold = val;
-                let vEl = document.getElementById(`ch-val-thresh-${ch}`);
-                if (vEl) vEl.innerText = val.toFixed(2) + 'x';
-                window.recordPerfParam(ch + 1, 'threshold', val, false);
-            } else {
-                synthChannels[ch].params.sampleSize = parseInt(e.target.value);
-                let wEl = document.getElementById(`ch-val-window-${ch}`);
-                if (wEl) wEl.innerText = e.target.value;
-                window.recordPerfParam(ch + 1, 'sampleSize', synthChannels[ch].params.sampleSize, false);
-            }
-            if (typeof window.debouncedHardwareSync === 'function') window.debouncedHardwareSync(ch);
-        }
-    }
-};
-
-document.addEventListener('input', catchVisualizerSliders, true);
-document.addEventListener('change', catchVisualizerSliders, true);
+// Threshold and window sliders are handled directly by visualizer.js (with Listener remote-route locking).
 
 window.positionDropdownPanel = function(widget) {
     if (!widget || !widget.classList.contains('show')) return;

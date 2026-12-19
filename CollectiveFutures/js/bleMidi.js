@@ -322,14 +322,49 @@ window.sendMidiNote = function(channel, pitch, velocity, duration, playTimeAudio
 };
 
 window.sendMidiCC = function(channel, ccNumber, val) {
+    const chIdx = Math.max(0, Math.min(15, parseInt(channel, 10) || 0));
+    const hasSynth = Boolean(window.synthChannels && window.synthChannels[chIdx] && window.synthChannels[chIdx].params);
+    const rawMidiCh = (hasSynth && window.synthChannels[chIdx].params.midiOutCh !== undefined)
+        ? window.synthChannels[chIdx].params.midiOutCh
+        : chIdx;
+    const midiCh = Math.max(0, Math.min(15, parseInt(rawMidiCh, 10) || 0));
+    const safeCc = Math.max(0, Math.min(127, Math.round(Number(ccNumber) || 0)));
+    const safeVal = Math.max(0, Math.min(127, Math.round(Number(val) || 0)));
+    let sent = false;
+
     if (typeof window.midiOutput !== 'undefined' && window.midiOutput) {
-        const midiCh = window.synthChannels[channel] ? (window.synthChannels[channel].params.midiOutCh || channel) : channel;
-        const sysTime = window.performance.now();
-        window.midiOutput.send([0xB0 + midiCh, ccNumber, val], sysTime);
+        try {
+            window.midiOutput.send([0xB0 + midiCh, safeCc, safeVal], window.performance.now());
+            sent = true;
+        } catch (e) {}
     }
+
+    // Only emit raw BLE MIDI packets when connected to BLE MIDI service (never over Nordic UART command stream)
+    if (
+        window.isBleMidiMode &&
+        window.bleTxCharacteristic &&
+        window.activeBleDevice &&
+        window.activeBleDevice.gatt &&
+        window.activeBleDevice.gatt.connected &&
+        typeof window.writeBleBytes === 'function'
+    ) {
+        const ts = Date.now() & 0x1FFF;
+        const bleMidiPkt = new Uint8Array([
+            0x80 | ((ts >> 7) & 0x3F),
+            0x80 | (ts & 0x7F),
+            0xB0 | midiCh,
+            safeCc,
+            safeVal
+        ]);
+        window.writeBleBytes(bleMidiPkt).catch(() => {});
+        sent = true;
+    }
+
+    return sent;
 };
 
 // --- WEB BLUETOOTH CONNECTION ---
+window.isBleMidiMode = false;
 window.bleStatusState = 'idle';
 window.bleLastError = '';
 window.bleNeedsStandaloneTab = false;
@@ -361,6 +396,7 @@ window.connectBLE = async function() {
         try { window.activeBleDevice.gatt.disconnect(); } catch (e) {}
         window.activeBleDevice = null;
         window.bleTxCharacteristic = null;
+        window.isBleMidiMode = false;
         window.bleIsConnecting = false;
         window.bleStatusState = 'idle';
         window.bleLastError = '';
@@ -479,9 +515,12 @@ window.connectBLE = async function() {
             }
         }
 
+        window.isBleMidiMode = isBleMidiMode;
+
         device.addEventListener('gattserverdisconnected', () => {
             window.activeBleDevice = null;
             window.bleTxCharacteristic = null;
+            window.isBleMidiMode = false;
             window.bleIsConnecting = false;
             window.bleStatusState = 'idle';
             if (!window.usbHardware || !window.usbHardware.isConnected) {
@@ -578,6 +617,7 @@ window.connectBLE = async function() {
         window.bleIsConnecting = false;
         window.activeBleDevice = null;
         window.bleTxCharacteristic = null;
+        window.isBleMidiMode = false;
         console.warn("BLE Connect result:", error && (error.message || error));
 
         const Core = window.BioQuadCore;
@@ -685,8 +725,9 @@ window.processBiodata = function(payload, source = 'ble') {
             } else {
                 window.localHwEnvSensor = envObj;
             }
-            if (window.bioquadFeeds && window.bioquadFeeds.isPublishing) {
-                window.bioquadFeeds.broadcastTelemetryEvent(payload);
+            const envFeeds = window.bioListenerFeeds || window.bioquadFeeds;
+            if (envFeeds && envFeeds.isPublishing) {
+                envFeeds.broadcastTelemetryEvent(payload);
             }
             if (typeof window.refreshHardwareNetUI === 'function') {
                 window.refreshHardwareNetUI(false);
@@ -717,15 +758,17 @@ window.processBiodata = function(payload, source = 'ble') {
 
     // 2. Isolate channels actively routed to an incoming MQTT stream (e.g., CH 3 <- Stream 1, CH 4 <- Stream 2)
     // from floating hardware pins or stray local events, unless intentionally self-looping the exact same channel.
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+
     // Forward local live telemetry (USB, BLE, MIDI, or local File Stream) to Cloud MQTT if user enabled Broadcast
-    if (source !== 'mqtt' && window.bioquadFeeds && window.bioquadFeeds.isPublishing && (payload.type === 'raw' || payload.type === 'note')) {
-        window.bioquadFeeds.broadcastTelemetryEvent(payload);
+    if (source !== 'mqtt' && feeds && feeds.isPublishing && (payload.type === 'raw' || payload.type === 'note')) {
+        feeds.broadcastTelemetryEvent(payload);
     }
 
     // If this local channel is routed to a Cloud/UTC stream (including a SELF loopback route),
     // let only the synced MQTT playout feed drive this channel's visualizer & synth.
-    if (source !== 'mqtt' && source !== 'stream' && window.bioquadFeeds && window.bioquadFeeds.channelRoutes) {
-        if (window.bioquadFeeds.channelRoutes[chIdx]) {
+    if (source !== 'mqtt' && source !== 'stream' && feeds && feeds.channelRoutes) {
+        if (feeds.channelRoutes[chIdx]) {
             return;
         }
     }
@@ -823,10 +866,12 @@ window.processBiodata = function(payload, source = 'ble') {
         if (!ch.acc || ch.acc.lastSec === undefined) ch.acc = { sum: 0, count: 0, min: 1000000, max: 0, lastSec: Date.now() };
         const Core = window.BioQuadCore;
         const pConfig = window.synthChannels[chIdx] ? window.synthChannels[chIdx].params : window.defaultParams;
-        const CALIBRATION_FACTOR = 10000000;
         const sampleWindow = Math.max(2, Math.min(2000, Math.round(Number(pConfig.sampleSize) || 40)));
         const threshold = Number(pConfig.threshold) || 2.0;
         const sonifyLocally = Boolean(payload._sonifyRawLocally);
+        const convertTicks = (Core && typeof Core.ticksToConductance === 'function')
+            ? (t) => Core.ticksToConductance(t)
+            : (t) => Math.max(0.01, 1e6 / Math.max(100, (t / (240e6 * Math.LN2 * 4.7e-9)) - 3900));
 
         const nowMs = Date.now();
         let latestRVal = null;
@@ -834,7 +879,7 @@ window.processBiodata = function(payload, source = 'ble') {
 
         payload.p.forEach((rawTicks, sampleIdx) => {
             if (!rawTicks || rawTicks <= 0) return;
-            const rVal = CALIBRATION_FACTOR / rawTicks;
+            const rVal = convertTicks(rawTicks);
             latestRVal = rVal;
 
             ch.acc.sum += rVal;
@@ -908,6 +953,10 @@ window.processBiodata = function(payload, source = 'ble') {
         }
         ch.lastBlockTime = nowMs;
 
+        if (source !== 'mqtt' && latestRVal !== null && isFinite(latestRVal) && feeds && typeof feeds.pushLocalConductanceForWiggle === 'function') {
+            feeds.pushLocalConductanceForWiggle(chIdx, latestRVal);
+        }
+
         if (nowMs - ch.acc.lastSec >= 1000) {
             if (!ch.history) ch.history = [];
             if (ch.acc.count > 0) ch.history.push({ avg: ch.acc.sum / ch.acc.count, min: ch.acc.min, max: ch.acc.max });
@@ -966,6 +1015,16 @@ window.processBiodata = function(payload, source = 'ble') {
         }
 
         window.synthChannels[chIdx].applyParams();
+        
+        if (payload.voice && typeof payload.voice === 'string') {
+			const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+			const resolved = (feeds && typeof feeds.resolveRemoteVoicePatch === 'function')
+				? feeds.resolveRemoteVoicePatch({ preset: payload.voice, params: null }, chIdx)
+				: null;
+			if (resolved && typeof window.applyRemoteConfigSectionToChannel === 'function') {
+				window.applyRemoteConfigSectionToChannel(chIdx, resolved, 'voice', resolved.patchName);
+			}
+		}
 
         const miniT = document.getElementById(`ch-mini-thresh-${chIdx}`);
         const miniV = document.getElementById(`ch-val-thresh-${chIdx}`);
@@ -983,7 +1042,7 @@ window.processBiodata = function(payload, source = 'ble') {
         if (typeof window.refreshHardwareStatusUI === 'function') window.refreshHardwareStatusUI();
 
         if (typeof window.recordPerfSnapshotDelta === 'function') {
-            window.recordPerfSnapshotDelta(chIdx);
+            window.recordPerfSnapshotDelta(chIdx, 'threshold');
         }
         if (typeof window.recordPerfParam === 'function') {
             window.recordPerfParam(0, 'master.bpm', window.masterBPM, true);

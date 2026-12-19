@@ -121,6 +121,7 @@ window.selectChannelInCurrentView = function(chIdx) {
 
 // Smooth drag-to-adjust threshold maximum (1.0x to 10.0x)
 window.setThresholdMax = function(ch, newMax) {
+    if (window.chData && window.chData[ch] && window.chData[ch].rawBioLocked) return;
     if (!window.synthChannels || !window.synthChannels[ch]) return;
     const p = window.synthChannels[ch].params;
     newMax = Math.max(1.0, Math.min(10.0, Math.round(newMax * 20) / 20));
@@ -153,6 +154,7 @@ window.initThreshMaxDrag = function() {
         const ch = parseInt(badge.dataset.ch, 10);
 
         badge.addEventListener('pointerdown', (e) => {
+            if (window.chData && window.chData[ch] && window.chData[ch].rawBioLocked) return;
             if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
             isDragging = true;
             hasMoved = false;
@@ -232,11 +234,12 @@ window.resolveChannelEnvSensor = function(chIdx) {
     }
 
     // 2. Cloud MQTT stream route: show the routed remote feed's SHT4x reading
-    if (window.bioquadFeeds && Array.isArray(window.bioquadFeeds.channelRoutes)) {
-        const route = window.bioquadFeeds.channelRoutes[chIdx];
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+    if (feeds && Array.isArray(feeds.channelRoutes)) {
+        const route = feeds.channelRoutes[chIdx];
         if (route && route.feedId) {
-            const feed = (window.bioquadFeeds.feeds && typeof window.bioquadFeeds.feeds.get === 'function')
-                ? window.bioquadFeeds.feeds.get(route.feedId)
+            const feed = (feeds.feeds && typeof feeds.feeds.get === 'function')
+                ? feeds.feeds.get(route.feedId)
                 : null;
             return (ch && ch.mqttEnvSensor) || (feed && feed.env) || null;
         }
@@ -342,6 +345,137 @@ window.syncChannelHudLabels = function(chIdx) {
     }
 };
 
+// --- LISTENER ROLE LOCKS (PER-CARD FOR REMOTELY ROUTED STREAMS ONLY) ---
+window.syncChannelRoleLocks = function() {
+    const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+    const role = (feeds && feeds.role) ? feeds.role : 'listener';
+
+    for (let i = 0; i < 4; i++) {
+        const route = (feeds && Array.isArray(feeds.channelRoutes)) ? feeds.channelRoutes[i] : null;
+        const isRoutedRemote = Boolean(route && route.feedId);
+        const lockRawBio = Boolean(role === 'listener' && isRoutedRemote);
+
+        if (window.chData && window.chData[i]) {
+            window.chData[i].rawBioLocked = lockRawBio;
+        }
+
+        const card = document.getElementById(`ch-card-${i}`);
+        if (card) {
+            card.classList.toggle('is-listener-locked', lockRawBio);
+            card.setAttribute('data-raw-bio-locked', lockRawBio ? 'true' : 'false');
+            const barGroup = card.querySelector('.ch-thresh-bar-group');
+            if (barGroup) {
+                barGroup.style.opacity = lockRawBio ? '0.38' : '';
+                barGroup.style.pointerEvents = lockRawBio ? 'none' : '';
+                barGroup.title = lockRawBio
+                    ? 'Threshold locked for remote stream in Listener role (switch to Subscriber to edit)'
+                    : '';
+            }
+        }
+
+        const tSlider = document.getElementById(`ch-mini-thresh-${i}`);
+        if (tSlider) tSlider.disabled = lockRawBio;
+        const maxBtn = document.getElementById(`ch-max-btn-${i}`);
+        if (maxBtn) maxBtn.disabled = lockRawBio;
+
+        const wSlider = document.getElementById(`ch-window-${i}`);
+        if (wSlider) {
+            wSlider.disabled = lockRawBio;
+            const lbl = wSlider.closest('label');
+            if (lbl) {
+                lbl.style.opacity = lockRawBio ? '0.4' : '';
+                lbl.title = lockRawBio
+                    ? 'Sample window locked for remote stream in Listener role (switch to Subscriber to edit)'
+                    : '';
+            }
+        }
+    }
+};
+
+// --- 60 FPS /viz FLOW & WIGGLY CC TRACE INGESTION ---
+window.pushVizFlowSample = function(chIdx, frame) {
+    const idx = parseInt(chIdx, 10);
+    if (isNaN(idx) || idx < 0 || idx > 3 || !frame) return;
+    if (!window.chData || !window.chData[idx]) return;
+
+    const ch = window.chData[idx];
+    const nowMs = Date.now();
+    const rawUnit = Math.max(0, Math.min(1, Number.isFinite(Number(frame.rawUnit)) ? Number(frame.rawUnit) : 0.5));
+    const shapedUnit = Math.max(0, Math.min(1, Number.isFinite(Number(frame.shapedUnit)) ? Number(frame.shapedUnit) : 0.5));
+    const uS = (frame.uS !== null && frame.uS !== undefined && Number.isFinite(Number(frame.uS)) && Number(frame.uS) > 0)
+        ? Number(frame.uS)
+        : null;
+
+    const prevFrame = ch.lastVizFrame;
+    if (prevFrame) {
+        if (uS !== null && prevFrame.uS !== null && prevFrame.uS > 0) {
+            ch.vizSlew = uS - prevFrame.uS;
+        } else {
+            ch.vizSlew = (rawUnit - (prevFrame.rawUnit ?? 0.5)) * 10;
+        }
+    }
+
+    ch.lastVizFrame = {
+        uS,
+        rawUnit,
+        shapedUnit,
+        cc: frame.cc ?? 74,
+        ccVal: frame.ccVal ?? 64,
+        target: frame.target || 'off',
+        enabled: Boolean(frame.enabled)
+    };
+    ch.lastVizTime = nowMs;
+
+    if (!Array.isArray(ch.vizFlowBuffer)) ch.vizFlowBuffer = [];
+    if (!ch.config || !ch.config.freeze) {
+        ch.vizFlowBuffer.push({
+            u: rawUnit,
+            shaped: shapedUnit,
+            uS,
+            ccVal: frame.ccVal ?? 64,
+            t: nowMs
+        });
+        if (ch.vizFlowBuffer.length > 600) {
+            ch.vizFlowBuffer.splice(0, ch.vizFlowBuffer.length - 600);
+        }
+    }
+
+    // Populate 1 Hz historical trend ribbon in Listener /viz-only mode (when /raw is absent)
+    const hasFreshRaw = Boolean(ch.waveBuffer && ch.waveBuffer.length > 1 && (nowMs - (ch.lastBlockTime || 0)) < 5000);
+    if (!hasFreshRaw) {
+        const histVal = uS !== null ? uS : (rawUnit * 100);
+        if (!ch.vizAcc || ch.vizAcc.lastSec === undefined) {
+            ch.vizAcc = { sum: 0, count: 0, min: Infinity, max: -Infinity, lastSec: nowMs };
+        }
+        ch.vizAcc.sum += histVal;
+        ch.vizAcc.count++;
+        if (histVal < ch.vizAcc.min) ch.vizAcc.min = histVal;
+        if (histVal > ch.vizAcc.max) ch.vizAcc.max = histVal;
+        if (nowMs - ch.vizAcc.lastSec >= 1000) {
+            if (!Array.isArray(ch.history)) ch.history = [];
+            if (ch.vizAcc.count > 0) {
+                ch.history.push({
+                    avg: ch.vizAcc.sum / ch.vizAcc.count,
+                    min: ch.vizAcc.min,
+                    max: ch.vizAcc.max
+                });
+                if (ch.history.length > 300) ch.history.shift();
+            }
+            ch.vizAcc = { sum: 0, count: 0, min: Infinity, max: -Infinity, lastSec: nowMs };
+        }
+    }
+};
+
+window.addEventListener('biolistener_role_change', () => {
+    if (typeof window.syncChannelRoleLocks === 'function') window.syncChannelRoleLocks();
+});
+window.addEventListener('biolistener_feeds_update', () => {
+    if (typeof window.syncChannelRoleLocks === 'function') window.syncChannelRoleLocks();
+});
+window.addEventListener('bioquad_feeds_update', () => {
+    if (typeof window.syncChannelRoleLocks === 'function') window.syncChannelRoleLocks();
+});
+
 function initVisualizer() {
     const dash = document.getElementById('dashboard');
     if (dash) dash.className = '';
@@ -354,7 +488,7 @@ function initVisualizer() {
         if (!chData[i].history) chData[i].history = [];
         if (!chData[i].densityEvents) chData[i].densityEvents = [];
         if (!chData[i].config) chData[i].config = { zoom: 500, smooth: 0.05, freeze: false };
-        if (!chData[i].bounds) chData[i].bounds = { min: 0, max: 10 };
+        if (!chData[i].bounds) { chData[i].bounds = { min: 0, max: 10 }; chData[i].boundsNeedSnap = true; }
         if (!chData[i].acc || chData[i].acc.lastSec === undefined) chData[i].acc = { sum: 0, count: 0, min: 1000000, max: 0, lastSec: Date.now() };
         if (chData[i].vizDeltaPct === undefined) chData[i].vizDeltaPct = 0;
 
@@ -478,19 +612,34 @@ function initVisualizer() {
         });
 
         if (tSlider) tSlider.addEventListener('input', (e) => {
-            const val = parseFloat(e.target.value);
+            if (chData[i] && chData[i].rawBioLocked) {
+                if (window.synthChannels && window.synthChannels[i]) {
+                    e.target.value = Number(window.synthChannels[i].params.threshold || 2.0).toFixed(2);
+                }
+                return;
+            }
             if (window.synthChannels && window.synthChannels[i]) {
+                const maxLimit = Math.min(10.0, Math.max(1.0, window.synthChannels[i].params.threshMax || 5.0));
+                const val = Math.max(1.0, Math.min(maxLimit, parseFloat(e.target.value) || 2.0));
                 window.synthChannels[i].params.threshold = val;
                 if (tVal) tVal.innerText = val.toFixed(2) + 'x';
+                if (typeof window.recordPerfParam === 'function') window.recordPerfParam(i + 1, 'threshold', val, false);
                 if (typeof window.debouncedHardwareSync === 'function') window.debouncedHardwareSync(i);
             }
         });
 
         if (wSlider) wSlider.addEventListener('input', (e) => {
-            const val = parseInt(e.target.value, 10);
+            if (chData[i] && chData[i].rawBioLocked) {
+                if (window.synthChannels && window.synthChannels[i]) {
+                    e.target.value = String(window.synthChannels[i].params.sampleSize || 40);
+                }
+                return;
+            }
+            const val = Math.max(10, Math.min(2000, parseInt(e.target.value, 10) || 40));
             if (window.synthChannels && window.synthChannels[i]) {
                 window.synthChannels[i].params.sampleSize = val;
                 if (wVal) wVal.innerText = val;
+                if (typeof window.recordPerfParam === 'function') window.recordPerfParam(i + 1, 'sampleSize', val, false);
                 if (typeof window.debouncedHardwareSync === 'function') window.debouncedHardwareSync(i);
             }
         });
@@ -508,11 +657,14 @@ function initVisualizer() {
             if (chData[i]) {
                 chData[i].waveBuffer = [];
                 chData[i].vizBuffer = [];
+                chData[i].vizFlowBuffer = [];
+                chData[i].vizAcc = null;
                 chData[i].history = [];
                 chData[i].notes = [];
                 chData[i].frozenWaveBuffer = null;
                 chData[i].frozenVizBuffer = null;
                 chData[i].peak = { val: 0, time: 0, vel: 0 };
+                chData[i].boundsNeedSnap = true;
             }
             const focusValEl = document.getElementById(`focus-val-${i}`);
             if (focusValEl) focusValEl.textContent = '--';
@@ -537,6 +689,7 @@ function initVisualizer() {
     }
     window.applyDashboardViewMode();
     window.refreshAllSensorHUDs();
+    window.syncChannelRoleLocks();
 }
 
 function hexToRgba(hex, alpha) {
@@ -663,7 +816,7 @@ function renderLoop() {
     requestAnimationFrame(renderLoop);
     try {
         const nowMs = Date.now();
-        if (nowMs - lastRenderTime < 33) return;
+        if (nowMs - lastRenderTime < 33) return; // Controlled 30 fps cap across all modes
         lastRenderTime = nowMs;
         const nowAudio = (typeof audioCtx !== 'undefined') ? audioCtx.currentTime : 0;
 
@@ -804,6 +957,11 @@ function renderLoop() {
             const metricMeta = window.getChannelMetricMeta(i);
             window.syncChannelHudLabels(i);
 
+            const isVizOnlyMode = (renderWave.length <= 1) &&
+                Array.isArray(ch.vizFlowBuffer) &&
+                ch.vizFlowBuffer.length > 1 &&
+                Boolean(ch.lastVizTime && (nowMs - ch.lastVizTime) < 15000);
+
             // Update mini focus readout and periodic sensor HUD sync even when card is hidden or scope is idle
             const focusValEl = document.getElementById(`focus-val-${i}`);
             if (renderWave.length > 0) {
@@ -814,6 +972,16 @@ function renderLoop() {
                         : (metricMeta.isBiodata !== false ? `${latestVal.toFixed(1)} \u00B5S` : latestVal.toFixed(1));
                     if (focusValEl.textContent !== formattedFocus) {
                         focusValEl.textContent = formattedFocus;
+                    }
+                }
+            } else if (isVizOnlyMode && ch.lastVizFrame) {
+                if (focusValEl) {
+                    const vf = ch.lastVizFrame;
+                    const formattedViz = (vf.uS !== null && vf.uS > 0)
+                        ? `${vf.uS < 20 ? vf.uS.toFixed(2) : vf.uS.toFixed(1)} \u00B5S`
+                        : `${Math.round((vf.rawUnit ?? 0.5) * 100)}%`;
+                    if (focusValEl.textContent !== formattedViz) {
+                        focusValEl.textContent = formattedViz;
                     }
                 }
             } else if (focusValEl && focusValEl.textContent !== '--') {
@@ -908,11 +1076,12 @@ function renderLoop() {
 
                 // --- PASS 1 AXIS: RAW GHOST JITTER ---
                 let rSpan = rawMaxTrack - rawMinTrack;
-                if (rSpan < 0.1) {
-                    const center = rawMinTrack + (rSpan / 2);
-                    rawMinTrack = center - 0.5;
-                    rawMaxTrack = center + 0.5;
-                    rSpan = 1.0;
+                const rawCenter = rawMinTrack + (rSpan / 2);
+                const minRawSpan = Math.max(0.01, Math.abs(rawCenter) * 0.015);
+                if (rSpan < minRawSpan) {
+                    rawMinTrack = rawCenter - (minRawSpan / 2);
+                    rawMaxTrack = rawCenter + (minRawSpan / 2);
+                    rSpan = minRawSpan;
                 }
                 const paddedRawMin = rawMinTrack - (rSpan * 0.05);
                 const paddedRawRange = rSpan * 1.1;
@@ -920,15 +1089,16 @@ function renderLoop() {
 
                 // --- PASS 2 AXIS: SMOOTH CHANNEL TREND ---
                 const targetRange = targetMax - targetMin;
-                if (targetRange < 2.0) {
+                const minTargetRange = Math.max(0.05, Math.abs(avgVal) * 0.04);
+                if (targetRange < minTargetRange) {
                     const center = targetMin + (targetRange / 2);
-                    targetMin = center - 1.0;
-                    targetMax = center + 1.0;
+                    targetMin = center - (minTargetRange / 2);
+                    targetMax = center + (minTargetRange / 2);
                 }
 
                 const maxDiff = Math.abs(targetMax - ch.bounds.max);
-                const isDramaticallyOff = maxDiff > (Math.abs(ch.bounds.max) * 0.75 + 5);
-                if (ch.boundsNeedSnap || (ch.bounds.max <= 10 && targetMax > 40) || isDramaticallyOff) {
+                const isDramaticallyOff = maxDiff > Math.max(0.5, Math.abs(ch.bounds.max) * 0.75);
+                if (ch.boundsNeedSnap || isDramaticallyOff) {
                     ch.bounds.min = targetMin;
                     ch.bounds.max = targetMax;
                     ch.boundsNeedSnap = false;
@@ -941,9 +1111,9 @@ function renderLoop() {
                     ch.bounds.min = targetMin;
                     ch.bounds.max = targetMax;
                 }
-                const range = Math.max(0.1, ch.bounds.max - ch.bounds.min);
+                const range = Math.max(0.01, ch.bounds.max - ch.bounds.min);
                 const paddedMin = ch.bounds.min - (range * 0.1);
-                const paddedRange = Math.max(0.1, range * 1.2);
+                const paddedRange = Math.max(0.01, range * 1.2);
                 const getPathY_Smooth = (val) => sh - ((val - paddedMin) / paddedRange * sh);
 
                 // --- PASS 1: RAW GHOST JITTER ---
@@ -1020,13 +1190,17 @@ function renderLoop() {
                     if (isBio) {
                         const kOhm = curVal > 0 ? (1000 / curVal) : 0;
                         const slw = (ch.slew || 0) * 100;
-                        if (valEl) valEl.innerText = curVal.toFixed(1);
-                        if (kOhmEl) kOhmEl.innerText = kOhm.toFixed(1);
+                        if (valEl) {
+                            valEl.innerText = (Core && typeof Core.formatChannelMetricValue === 'function')
+                                ? Core.formatChannelMetricValue(curVal, metricMeta, false)
+                                : (curVal < 20 ? curVal.toFixed(2) : curVal.toFixed(1));
+                        }
+                        if (kOhmEl) kOhmEl.innerText = kOhm >= 1000 ? Math.round(kOhm).toString() : kOhm.toFixed(1);
                         if (ticksEl) ticksEl.innerText = Math.round(curTicks);
                         if (slewIconEl && slewValEl) {
-                            slewIconEl.innerText = slw > 0.1 ? '↑' : (slw < -0.1 ? '↓' : '~');
+                            slewIconEl.innerText = slw > 0.05 ? '↑' : (slw < -0.05 ? '↓' : '~');
                             slewValEl.innerText = Math.abs(slw).toFixed(2);
-                            if (colEl) colEl.style.color = slw > 0.1 ? window.CH_COLORS[i] : (slw < -0.1 ? '#ff0055' : '#888');
+                            if (colEl) colEl.style.color = slw > 0.05 ? window.CH_COLORS[i] : (slw < -0.05 ? '#ff0055' : '#888');
                         }
                     } else {
                         const fmtNum = (n) => (Core && typeof Core.formatChannelMetricValue === 'function')
@@ -1046,6 +1220,107 @@ function renderLoop() {
                 }
             }
 
+            // --- LISTENER /viz 60 FPS FLOW CURVE (WHEN /raw IS NOT STREAMING) ---
+            if (isVizOnlyMode) {
+                const vBuf = ch.vizFlowBuffer;
+                const vLen = vBuf.length;
+                const chColor = window.CH_COLORS[i] || '#00f0ff';
+                const padY = 8;
+                const usableH = Math.max(8, sh - padY * 2);
+                const unitToY = (u) => padY + (1 - Math.max(0, Math.min(1, u))) * usableH;
+
+                // Calm baseline dashed guide (0.5 / CC 64)
+                sCtx.save();
+                sCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+                sCtx.setLineDash([4, 4]);
+                sCtx.lineWidth = 1;
+                sCtx.beginPath();
+                sCtx.moveTo(0, unitToY(0.5));
+                sCtx.lineTo(sw, unitToY(0.5));
+                sCtx.stroke();
+                sCtx.restore();
+
+                // Soft translucent fill under smooth flow curve
+                const grad = sCtx.createLinearGradient(0, padY, 0, sh);
+                grad.addColorStop(0, hexToRgba(chColor, 0.22));
+                grad.addColorStop(1, hexToRgba(chColor, 0.0));
+                sCtx.fillStyle = grad;
+                sCtx.beginPath();
+                for (let b = 0; b < vLen; b++) {
+                    const x = (b / Math.max(1, vLen - 1)) * sw;
+                    const y = unitToY(vBuf[b].u);
+                    if (b === 0) sCtx.moveTo(x, y);
+                    else sCtx.lineTo(x, y);
+                }
+                sCtx.lineTo(sw, sh);
+                sCtx.lineTo(0, sh);
+                sCtx.closePath();
+                sCtx.fill();
+
+                // Smooth primary flow line
+                sCtx.strokeStyle = chColor;
+                sCtx.lineWidth = 2.5;
+                sCtx.lineJoin = 'round';
+                sCtx.lineCap = 'round';
+                sCtx.beginPath();
+                for (let b = 0; b < vLen; b++) {
+                    const x = (b / Math.max(1, vLen - 1)) * sw;
+                    const y = unitToY(vBuf[b].u);
+                    if (b === 0) sCtx.moveTo(x, y);
+                    else sCtx.lineTo(x, y);
+                }
+                sCtx.stroke();
+
+                // Incoming /notes markers overlaid across the flow window
+                const firstT = vBuf[0].t;
+                const lastT = vBuf[vLen - 1].t;
+                const spanMs = Math.max(1000, lastT - firstT);
+                if (ch.notes && ch.notes.length > 0) {
+                    for (let k = 0; k < ch.notes.length; k++) {
+                        const nt = ch.notes[k];
+                        if (nt.t >= firstT && nt.t <= lastT + 200) {
+                            const nx = Math.max(0, Math.min(sw, ((nt.t - firstT) / spanMs) * sw));
+                            sCtx.save();
+                            sCtx.strokeStyle = `hsla(${(nt.n % 12) * 30}, 100%, 55%, 0.65)`;
+                            sCtx.lineWidth = 1.2;
+                            sCtx.beginPath();
+                            sCtx.moveTo(nx, 0);
+                            sCtx.lineTo(nx, sh);
+                            sCtx.stroke();
+                            sCtx.restore();
+                        }
+                    }
+                }
+
+                // Update HUD readouts from live /viz frame
+                if (!ch.lastHudTime || nowMs - ch.lastHudTime > 150) {
+                    ch.lastHudTime = nowMs;
+                    const vf = ch.lastVizFrame;
+                    const valEl = document.getElementById(`hud-val-${i}`);
+                    const kOhmEl = document.getElementById(`hud-kohm-${i}`);
+                    const ticksEl = document.getElementById(`hud-ticks-${i}`);
+                    const slewIconEl = document.getElementById(`hud-slew-icon-${i}`);
+                    const slewValEl = document.getElementById(`hud-slew-val-${i}`);
+                    const colEl = document.getElementById(`hud-slew-color-${i}`);
+
+                    if (vf && vf.uS !== null && vf.uS > 0) {
+                        const kOhm = 1000 / vf.uS;
+                        if (valEl) valEl.innerText = vf.uS < 20 ? vf.uS.toFixed(2) : vf.uS.toFixed(1);
+                        if (kOhmEl) kOhmEl.innerText = kOhm >= 1000 ? Math.round(kOhm).toString() : kOhm.toFixed(1);
+                    } else if (vf) {
+                        if (valEl) valEl.innerText = Math.round((vf.rawUnit ?? 0.5) * 100).toString();
+                        if (kOhmEl) kOhmEl.innerText = '--';
+                    }
+                    if (ticksEl) ticksEl.innerText = (vf && vf.enabled) ? `CC${vf.cc}` : 'VIZ';
+                    const slw = (ch.vizSlew || 0) * 10;
+                    if (slewIconEl && slewValEl) {
+                        slewIconEl.innerText = slw > 0.05 ? '↑' : (slw < -0.05 ? '↓' : '~');
+                        slewValEl.innerText = Math.abs(slw).toFixed(2);
+                        if (colEl) colEl.style.color = slw > 0.05 ? chColor : (slw < -0.05 ? '#ff0055' : '#888');
+                    }
+                }
+            }
+
             sCtx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
             sCtx.lineWidth = 1;
             sCtx.beginPath();
@@ -1053,17 +1328,63 @@ function renderLoop() {
             for (let g = 1; g < 10; g++) { sCtx.moveTo(sw * (g / 10), 0); sCtx.lineTo(sw * (g / 10), sh); }
             sCtx.stroke();
 
-            const fmtAxis = (v) => (metricMeta.isBiodata === false && window.BioQuadCore && typeof window.BioQuadCore.formatChannelMetricValue === 'function')
+            const fmtAxis = (v) => (window.BioQuadCore && typeof window.BioQuadCore.formatChannelMetricValue === 'function')
                 ? window.BioQuadCore.formatChannelMetricValue(v, metricMeta, false)
-                : Number(v || 0).toFixed(1);
+                : (Math.abs(Number(v || 0)) < 20 ? Number(v || 0).toFixed(2) : Number(v || 0).toFixed(1));
             sCtx.fillStyle = 'rgba(255, 255, 255, 0.6)';
             sCtx.font = '11px monospace';
             sCtx.textAlign = 'left';
             sCtx.textBaseline = 'top';
-            sCtx.fillText(`MAX: ${fmtAxis(ch.bounds.max)}`, 5, 5);
-            sCtx.fillText(`AVG: ${fmtAxis(avgVal)}`, 5, 19);
-            sCtx.textBaseline = 'bottom';
-            sCtx.fillText(`MIN: ${fmtAxis(ch.bounds.min)}`, 5, sh - 5);
+            if (isVizOnlyMode && ch.lastVizFrame) {
+                const vf = ch.lastVizFrame;
+                const usBadge = (vf.uS !== null && vf.uS > 0)
+                    ? `${vf.uS < 20 ? vf.uS.toFixed(2) : vf.uS.toFixed(1)} µS · FLOW`
+                    : 'LIVE FLOW';
+                sCtx.fillText(usBadge, 5, 5);
+            } else {
+                sCtx.fillText(`MAX: ${fmtAxis(ch.bounds.max)}`, 5, 5);
+                sCtx.fillText(`AVG: ${fmtAxis(avgVal)}`, 5, 19);
+                sCtx.textBaseline = 'bottom';
+                sCtx.fillText(`MIN: ${fmtAxis(ch.bounds.min)}`, 5, sh - 5);
+            }
+
+            // Subtle Wiggly CC output indicator bar (visible whenever Wiggly CC is enabled & active on this channel)
+            if (ch.lastVizFrame && ch.lastVizFrame.enabled && ch.lastVizTime && (nowMs - ch.lastVizTime) < 5000) {
+                const vf = ch.lastVizFrame;
+                const chColor = window.CH_COLORS[i] || '#00f0ff';
+                const barW = Math.min(72, Math.max(40, Math.round(sw * 0.22)));
+                const barH = 5;
+                const padR = 7;
+                const padB = 7;
+                const bx = sw - barW - padR;
+                const by = sh - barH - padB;
+                const ccPct = Math.max(0, Math.min(1, (vf.ccVal ?? 64) / 127));
+
+                sCtx.save();
+                sCtx.fillStyle = 'rgba(13, 17, 23, 0.78)';
+                sCtx.fillRect(bx - 4, by - 14, barW + 8, barH + 18);
+                sCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+                sCtx.lineWidth = 1;
+                sCtx.strokeRect(bx - 4, by - 14, barW + 8, barH + 18);
+
+                sCtx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+                sCtx.font = '10px monospace';
+                sCtx.textAlign = 'left';
+                sCtx.textBaseline = 'bottom';
+                sCtx.fillText(`CC${vf.cc}`, bx, by - 2);
+                sCtx.textAlign = 'right';
+                sCtx.fillStyle = chColor;
+                sCtx.fillText(String(vf.ccVal ?? 64), bx + barW, by - 2);
+
+                sCtx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+                sCtx.fillRect(bx, by, barW, barH);
+                sCtx.fillStyle = chColor;
+                sCtx.fillRect(bx, by, Math.round(barW * ccPct), barH);
+                // Center reference tick (CC 64)
+                sCtx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+                sCtx.fillRect(bx + Math.round(barW * 0.5), by - 1, 1, barH + 2);
+                sCtx.restore();
+            }
 
             rCtx.clearRect(0, 0, rw, rh);
             rCtx.strokeStyle = '#30363d';
@@ -1316,6 +1637,38 @@ function renderLoop() {
                     }
                 }
             }
+            const synthPanel = document.getElementById('synth-inspector');
+            if (synthPanel && !synthPanel.classList.contains('ui-hidden')) {
+                const wValEl = document.getElementById('ui-wiggle-val');
+                const wFillEl = document.getElementById('wiggle-cc-meter-fill');
+                const wMarkEl = document.getElementById('wiggle-cc-meter-marker');
+                if (wValEl || wFillEl || wMarkEl) {
+                    const vf = actCh.lastVizFrame;
+                    const isFresh = Boolean(vf && actCh.lastVizTime && (nowMs - actCh.lastVizTime) < 5000);
+                    const feedsMgr = window.bioListenerFeeds || window.bioquadFeeds;
+                    const wCfg = (feedsMgr && typeof feedsMgr.getChannelWiggleConfig === 'function')
+                        ? feedsMgr.getChannelWiggleConfig(activeSynthIndex)
+                        : (window.synthChannels && window.synthChannels[activeSynthIndex] && window.synthChannels[activeSynthIndex].params ? window.synthChannels[activeSynthIndex].params.wiggle : null);
+                    const isEnabled = Boolean(wCfg && wCfg.enabled);
+                    const ccVal = (isEnabled && isFresh && vf) ? Math.max(0, Math.min(127, Math.round(vf.ccVal ?? 64))) : null;
+                    const pct = ccVal !== null ? (ccVal / 127) * 100 : 50;
+
+                    if (wValEl) {
+                        const txt = ccVal !== null ? String(ccVal).padStart(3, '0') : (isEnabled ? '---' : 'OFF');
+                        if (wValEl.textContent !== txt) wValEl.textContent = txt;
+                        wValEl.style.color = ccVal !== null ? cColor : '#6e7681';
+                    }
+                    if (wFillEl) {
+                        wFillEl.style.width = ccVal !== null ? `${pct.toFixed(1)}%` : '0%';
+                        wFillEl.style.backgroundColor = cColor;
+                    }
+                    if (wMarkEl) {
+                        wMarkEl.style.left = `${pct.toFixed(1)}%`;
+                        wMarkEl.style.opacity = ccVal !== null ? '1' : '0.25';
+                    }
+                }
+            }
+
             const keys = document.querySelectorAll('.piano-wrapper div');
             if (keys && keys.length > 0) {
                 keys.forEach(k => { k.style.background = ''; k.style.boxShadow = ''; });
