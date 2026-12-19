@@ -2355,3 +2355,276 @@ input[name="activeFx"][value="rev"]:checked ~ span { color: var(--yellow); text-
     color: var(--cyan);
 }
 
+
+
+/* --- BIOLISTENER v2: ROLE SWITCHER, SPLIT LOCK STRIP, PUBLISHER PLANTS & WIGGLE CARD --- */
+.stream-card-header {
+    flex-wrap: wrap;
+}
+.role-switcher-segmented {
+    gap: 2px;
+}
+.role-switcher-segmented .role-btn {
+    padding: 2px 9px;
+    min-height: 24px;
+    font-size: 9.5px;
+}
+.role-switcher-segmented .role-btn[data-role="publisher"].active-view-mode {
+    background: rgba(57, 255, 20, 0.16);
+    color: var(--green);
+    border-color: rgba(57, 255, 20, 0.55);
+    box-shadow: 0 0 8px rgba(57, 255, 20, 0.18);
+}
+.role-switcher-segmented .role-btn[data-role="subscriber"].active-view-mode {
+    background: rgba(184, 77, 255, 0.18);
+    color: var(--purple);
+    border-color: rgba(184, 77, 255, 0.55);
+    box-shadow: 0 0 8px rgba(184, 77, 255, 0.2);
+}
+
+.featured-badge-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 8.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: var(--yellow);
+    background: rgba(255, 215, 0, 0.12);
+    border: 1px solid rgba(255, 215, 0, 0.45);
+    flex-shrink: 0;
+}
+
+.sync-lock-pill {
+    min-height: 22px !important;
+    padding: 1px 8px !important;
+    font-size: 9.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.3px;
+}
+.sync-lock-pill.is-locked {
+    border-color: var(--green) !important;
+    color: var(--green) !important;
+    background: rgba(57, 255, 20, 0.12) !important;
+}
+.sync-lock-pill.is-custom {
+    border-color: var(--yellow) !important;
+    color: var(--yellow) !important;
+    background: rgba(255, 215, 0, 0.12) !important;
+}
+
+.pub-plants-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    background: #0a0e14;
+    border: 1px solid #21262d;
+    border-radius: 8px;
+    padding: 7px 8px;
+}
+.pub-plant-row {
+    display: grid;
+    grid-template-columns: 36px minmax(85px, 0.9fr) minmax(110px, 1.3fr) minmax(65px, 0.7fr);
+    gap: 5px;
+    align-items: center;
+}
+.pub-plant-ch {
+    font-size: 10px;
+    font-weight: 700;
+}
+.pub-plant-inp {
+    padding: 3px 9px !important;
+    font-size: 10px !important;
+    min-width: 0;
+    width: 100%;
+}
+
+/* CARD 6: WIGGLE */
+.wiggle-module {
+    flex: 1.25 1 285px;
+    min-width: 265px;
+}
+.wiggle-module.is-wiggle-on {
+    border-color: rgba(0, 240, 255, 0.48);
+}
+.wiggle-header-row {
+    flex-wrap: nowrap;
+    gap: 6px;
+}
+.wiggle-title {
+    color: var(--cyan);
+    font-weight: bold;
+    white-space: nowrap;
+}
+.wiggle-header-controls {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+.wiggle-mini-pill {
+    background: #121720;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    height: 20px;
+    padding: 0 8px;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.wiggle-mini-pill:hover {
+    background: #1a222d;
+    border-color: var(--cyan);
+    color: #fff;
+}
+.wiggle-mini-pill.is-on {
+    background: rgba(57, 255, 20, 0.16);
+    border-color: var(--green);
+    color: var(--green);
+}
+.wiggle-mini-pill.is-active {
+    background: rgba(0, 240, 255, 0.16);
+    border-color: var(--cyan);
+    color: var(--cyan);
+}
+.wiggle-cc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #0d1117;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0 6px 0 8px;
+    height: 20px;
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin: 0;
+}
+.wiggle-cc-chip input {
+    width: 34px;
+    background: transparent;
+    border: none;
+    color: var(--cyan);
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 700;
+    text-align: center;
+    outline: none;
+    padding: 0;
+}
+.wiggle-cc-warn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: rgba(255, 215, 0, 0.16);
+    border: 1px solid var(--yellow);
+    color: var(--yellow);
+    font-size: 10px;
+    font-weight: 700;
+    cursor: help;
+}
+.wiggle-card-body {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+}
+.wiggle-main-col {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+.wiggle-top-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.wiggle-target-select {
+    flex: 1 1 120px;
+    min-width: 0;
+    height: 22px;
+    padding: 1px 8px;
+    font-size: 9.5px;
+    text-align: left;
+}
+.wiggle-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #0a0d12;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 2px 8px;
+    height: 22px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+.wiggle-meter-track {
+    position: relative;
+    width: 44px;
+    height: 6px;
+    background: #1b222c;
+    border-radius: 3px;
+    overflow: visible;
+}
+.wiggle-meter-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    width: 0%;
+    border-radius: 3px;
+    opacity: 0.72;
+}
+.wiggle-meter-marker {
+    position: absolute;
+    top: -2px;
+    left: 50%;
+    width: 2px;
+    height: 10px;
+    background: #fff;
+    border-radius: 1px;
+    transform: translateX(-50%);
+    opacity: 0.25;
+}
+.wiggle-val-readout {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    min-width: 24px;
+    text-align: right;
+    color: #6e7681;
+}
+.wiggle-module .knob-indicator {
+    background: #00f0ff !important;
+    box-shadow: 0 0 4px #00f0ff !important;
+}
+
+@media (max-width: 780px) {
+    .wiggle-module {
+        flex: 1 1 100%;
+        min-width: 0;
+        max-width: 100%;
+    }
+}
+@media (max-width: 640px) {
+    .pub-plant-row {
+        grid-template-columns: 34px 1fr 1fr;
+    }
+    .pub-plant-type-inp {
+        grid-column: 2 / span 2;
+    }
+}
