@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0f14">
+<title>Cedar Tub</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+  :root {
+    --bg:#0c0f14; --panel:#151a22; --well:#0e1218; --line:#26303e;
+    --text:#e6edf3; --muted:#8692a1; --amber:#f59e0b; --green:#22c55e;
+    --red:#ef4444; --cyan:#38bdf8;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; padding:16px; background:var(--bg); color:var(--text);
+    font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .wrap { max-width:480px; margin:0 auto; display:grid; gap:12px; }
+  .bar { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  h1 { margin:0; font-size:15px; letter-spacing:0.12em; text-transform:uppercase; }
+  .pills { display:flex; gap:6px; align-items:center; }
+  .pill {
+    display:inline-flex; align-items:center; padding:3px 10px; border-radius:999px;
+    font-size:11px; letter-spacing:0.06em; text-transform:uppercase;
+    border:1px solid var(--line); background:var(--well); color:var(--muted);
+  }
+  .pill.ok   { color:var(--green); border-color:#1f4d2e; background:#0d2215; }
+  .pill.warn { color:var(--amber); border-color:#573c0d; background:#261a06; }
+  .pill.err  { color:var(--red);   border-color:#5c1e1e; background:#290d0d; }
+  .pill.hot  { color:var(--amber); border-color:#784d0e; background:#2b1c06; }
+
+  .card {
+    background:var(--panel); border:1px solid var(--line);
+    border-radius:12px; padding:14px;
+  }
+  .hero { display:grid; justify-items:center; gap:10px; padding-top:6px; }
+  .hottub-svg { width:100%; max-width:280px; height:auto; display:block; }
+
+  /* --- Cedar Tub Animations --- */
+  .hottub-svg #tub-steam { opacity:0; transition:opacity 0.6s ease; }
+  .hottub-svg #tub-steam path { transform-box:fill-box; transform-origin:center; }
+  .hottub-svg .ripple { opacity:0.35; transition:opacity 0.4s ease; }
+  .hottub-svg .ripple path { transform-box:fill-box; transform-origin:center; }
+
+  .hottub-svg.is-heating #tub-steam { opacity:0.9; }
+  .hottub-svg.is-heating #tub-steam path { animation:steamRise 2.4s ease-in-out infinite; }
+  .hottub-svg.is-heating #tub-steam path:nth-child(2) { animation-delay:0.8s; }
+  .hottub-svg.is-heating #tub-steam path:nth-child(3) { animation-delay:1.6s; }
+  @keyframes steamRise {
+    0%   { opacity:0;   transform:translate(0px,8px) scaleY(0.85); }
+    30%  { opacity:0.9; transform:translate(-2px,0px) scaleY(1); }
+    70%  { opacity:0.7; transform:translate(2px,-8px) scaleY(1.05); }
+    100% { opacity:0;   transform:translate(0px,-16px) scaleY(1.1); }
+  }
+
+  .hottub-svg.jets-low .ripple, .hottub-svg.jets-high .ripple { opacity:0.95; }
+  .hottub-svg.jets-low .ripple path { stroke-dasharray:24 10; animation:jetChurn 1.6s linear infinite; }
+  .hottub-svg.jets-high .ripple path {
+    stroke:#d8f8ff; stroke-width:2.8; stroke-dasharray:18 8;
+    animation:jetChurn 0.55s linear infinite;
+  }
+  .hottub-svg.jets-low .ripple path:nth-child(even),
+  .hottub-svg.jets-high .ripple path:nth-child(even) { animation-direction:reverse; }
+  @keyframes jetChurn {
+    0%   { stroke-dashoffset:0;  transform:translateY(0px); }
+    50%  { stroke-dashoffset:26; transform:translateY(-1.5px); }
+    100% { stroke-dashoffset:52; transform:translateY(0px); }
+  }
+
+  .readout {
+    width:100%; display:grid; grid-template-columns:1fr auto; align-items:center; gap:12px;
+    background:var(--well); border:1px solid var(--line); border-radius:10px; padding:12px 14px;
+  }
+  .lbl { color:var(--muted); font-size:10px; letter-spacing:0.12em; text-transform:uppercase; }
+  .temp-now {
+    font-size:46px; font-weight:700; line-height:1; letter-spacing:-0.02em;
+    font-variant-numeric:tabular-nums; color:#f8fafc;
+  }
+  .stepper { display:flex; align-items:center; gap:8px; }
+  .set-val {
+    min-width:66px; text-align:center; font-size:20px; font-weight:700;
+    font-variant-numeric:tabular-nums;
+  }
+  .set-val.pending { color:var(--amber); }
+
+  button, a.btn {
+    background:#1c2330; color:var(--text); border:1px solid var(--line);
+    border-radius:10px; font:inherit; cursor:pointer; text-decoration:none;
+    transition:border-color 0.15s, background 0.15s;
+  }
+  button:active { transform:translateY(1px); }
+  button:disabled { opacity:0.42; cursor:not-allowed; }
+  .step-btn { width:44px; height:44px; font-size:22px; font-weight:700; }
+  .step-btn:hover:not(:disabled) { border-color:var(--cyan); }
+
+  .controls { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .ctrl {
+    display:grid; gap:6px; justify-items:center; padding:13px 6px;
+    font-size:12px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase;
+  }
+  .ctrl .state { font-size:11px; font-weight:400; color:var(--muted); }
+  .ctrl.active { border-color:var(--cyan); background:#0f2636; }
+  .ctrl.active .state { color:var(--cyan); }
+  .ctrl.warm { border-color:var(--amber); background:#291b07; }
+  .ctrl.warm .state { color:var(--amber); }
+
+  .meta {
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;
+    gap:8px; font-size:11px; color:var(--muted); padding:0 2px;
+  }
+  details { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:11px 14px; }
+  summary { cursor:pointer; font-size:11px; color:var(--muted); letter-spacing:0.1em; text-transform:uppercase; }
+  .drawer { margin-top:12px; display:grid; gap:10px; }
+  .field { display:grid; gap:4px; }
+  .field label { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:0.1em; }
+  .field input {
+    width:100%; padding:8px 10px; border-radius:8px; border:1px solid var(--line);
+    background:var(--well); color:var(--text); font:inherit; font-size:13px;
+  }
+  .field input:focus { outline:none; border-color:var(--cyan); }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; }
+  .mini-btn { padding:7px 12px; font-size:11px; border-radius:8px; text-transform:uppercase; letter-spacing:0.06em; }
+  .mini-btn.primary { border-color:var(--cyan); background:#0f2636; color:var(--cyan); }
+  .err-msg { color:#fca5a5; font-size:12px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <h1>Cedar Tub</h1>
+    <div class="pills">
+      <span id="heatPill" class="pill">IDLE</span>
+      <span id="tubPill" class="pill warn">OFFLINE</span>
+    </div>
+  </div>
+
+  <div class="card hero">
+    <svg id="tubSvg" viewBox="0 0 350 265" xmlns="http://www.w3.org/2000/svg" class="hottub-svg" role="img" aria-label="Cedar hot tub">
+      <defs>
+        <linearGradient id="woodBarrel" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#c47338"/>
+          <stop offset="28%" stop-color="#e59652"/>
+          <stop offset="68%" stop-color="#d47f3f"/>
+          <stop offset="100%" stop-color="#a35726"/>
+        </linearGradient>
+        <linearGradient id="woodTop" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f0a663"/>
+          <stop offset="100%" stop-color="#d4803e"/>
+        </linearGradient>
+        <linearGradient id="woodSide" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#c9773b"/>
+          <stop offset="100%" stop-color="#a65b29"/>
+        </linearGradient>
+        <linearGradient id="steelBand" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#697177"/>
+          <stop offset="35%" stop-color="#a8b2b9"/>
+          <stop offset="75%" stop-color="#7c858b"/>
+          <stop offset="100%" stop-color="#53595e"/>
+        </linearGradient>
+        <radialGradient id="waterGrad" cx="48%" cy="45%" r="60%">
+          <stop offset="0%" stop-color="#63d7ee"/>
+          <stop offset="70%" stop-color="#2caecc"/>
+          <stop offset="100%" stop-color="#1e8ba8"/>
+        </radialGradient>
+        <clipPath id="tubInside"><ellipse cx="175" cy="102" rx="82" ry="29"/></clipPath>
+      </defs>
+      <style>
+        .line { stroke:#5c3014; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
+        .grain { stroke:#783e18; stroke-width:1.3; stroke-linecap:round; opacity:0.65; fill:none; }
+        .steam { fill:none; stroke:#b8c2c7; stroke-width:3.5; stroke-linecap:round; opacity:0.85; }
+        .ripple { fill:none; stroke:#a8effc; stroke-width:2.2; stroke-linecap:round; opacity:0.8; }
+      </style>
+      <g id="tub-steam" class="steam">
+        <path d="M 156 60 Q 150 51 156 43 T 156 28"/>
+        <path d="M 175 56 Q 182 46 175 37 T 175 20"/>
+        <path d="M 194 60 Q 200 51 194 43 T 194 28"/>
+      </g>
+      <g id="surround-left" class="line">
+        <path d="M 34 108 L 66 128 L 66 224 L 34 202 Z" fill="url(#woodSide)"/>
+        <path d="M 66 128 L 90 116 L 90 212 L 66 224 Z" fill="#ad5e2a"/>
+        <path d="M 34 108 L 94 74 L 122 74 L 94 116 L 66 128 Z" fill="url(#woodTop)"/>
+        <path class="grain" d="M 45 115 L 45 209 M 56 122 L 56 217 M 34 108 L 66 105 M 66 105 L 66 128 M 66 105 L 88 84"/>
+      </g>
+      <g id="step-3" class="line">
+        <path d="M 264 134 L 312 124 L 312 146 L 264 156 Z" fill="#b0602b"/>
+        <path d="M 248 96 Q 294 102 312 124 L 264 134 L 245 112 Z" fill="url(#woodTop)"/>
+        <path class="grain" d="M 263 114 L 298 113 M 264 124 L 306 120"/>
+      </g>
+      <g id="tub-barrel">
+        <path class="line" d="M 83 102 L 83 196 A 92 36 0 0 0 267 196 L 267 102 Z" fill="url(#woodBarrel)"/>
+        <path class="grain" d="M 88 112 L 88 206 M 98 121 L 98 215 M 114 129 L 114 223 M 135 134 L 135 228 M 159 137 L 159 231 M 185 138 L 185 232 M 210 135 L 210 229 M 232 130 L 232 224 M 249 123 L 249 217 M 261 114 L 261 208"/>
+        <path class="line" d="M 83 118 A 92 36 0 0 0 267 118 L 267 129 A 92 36 0 0 1 83 129 Z" fill="url(#steelBand)"/>
+        <path class="line" d="M 83 180 A 92 36 0 0 0 267 180 L 267 191 A 92 36 0 0 1 83 191 Z" fill="url(#steelBand)"/>
+        <ellipse class="line" cx="175" cy="102" rx="92" ry="36" fill="url(#woodTop)"/>
+        <g id="tub-water" clip-path="url(#tubInside)">
+          <rect x="90" y="70" width="170" height="65" fill="#b86832"/>
+          <path class="grain" d="M 115 72 L 115 104 M 138 70 L 138 102 M 162 70 L 162 100 M 188 70 L 188 100 M 212 70 L 212 102 M 235 72 L 235 104"/>
+          <ellipse cx="175" cy="113" rx="82" ry="27" fill="url(#waterGrad)" stroke="#1b7d99" stroke-width="1.5"/>
+          <g class="ripple">
+            <path d="M 122 110 A 56 17 0 0 1 154 96"/>
+            <path d="M 164 94 A 56 17 0 0 1 196 95"/>
+            <path d="M 206 98 A 56 17 0 0 1 228 112"/>
+            <path d="M 140 116 A 38 11 0 0 0 170 123"/>
+            <path d="M 186 123 A 38 11 0 0 0 214 114"/>
+          </g>
+        </g>
+        <ellipse class="line" cx="175" cy="102" rx="82" ry="29" fill="none"/>
+      </g>
+      <g id="step-2" class="line">
+        <path d="M 306 184 Q 320 172 318 156 L 318 188 Q 318 200 306 208 Z" fill="#9c5223"/>
+        <path d="M 250 174 L 306 184 L 306 208 L 250 196 Z" fill="#b8662f"/>
+        <path d="M 267 142 L 312 140 Q 327 162 306 184 L 250 174 Q 264 160 267 142 Z" fill="url(#woodTop)"/>
+        <path class="grain" d="M 265 154 L 317 155 M 259 166 L 313 170"/>
+      </g>
+      <g id="step-1" class="line">
+        <path d="M 272 230 Q 302 220 308 202 L 308 220 Q 302 238 272 250 Z" fill="#9c5223"/>
+        <path d="M 228 208 L 272 230 L 272 250 L 228 228 Z" fill="#c47238"/>
+        <path d="M 248 194 L 308 202 Q 302 220 272 230 L 228 208 Z" fill="url(#woodTop)"/>
+        <path class="grain" d="M 239 201 L 291 218"/>
+      </g>
+    </svg>
+
+    <div class="readout">
+      <div>
+        <div class="lbl">Water</div>
+        <div id="curTemp" class="temp-now">--</div>
+      </div>
+      <div style="text-align:right">
+        <div class="lbl" style="margin-bottom:4px">Target</div>
+        <div class="stepper">
+          <button class="step-btn" onclick="stepTemp(-1)" disabled>-</button>
+          <div id="setTemp" class="set-val">--</div>
+          <button class="step-btn" onclick="stepTemp(1)" disabled>+</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="btnP1" class="ctrl" onclick="sendCmd({action:'toggle',code:4})" disabled>
+      <span>Jets 1</span><span id="stP1" class="state">--</span>
+    </button>
+    <button id="btnP2" class="ctrl" onclick="sendCmd({action:'toggle',code:5})" disabled>
+      <span>Jets 2</span><span id="stP2" class="state">--</span>
+    </button>
+    <button id="btnLight" class="ctrl" onclick="sendCmd({action:'toggle',code:17})" disabled>
+      <span>Light</span><span id="stLight" class="state">--</span>
+    </button>
+    <button id="btnMode" class="ctrl" onclick="sendCmd({action:'toggle',code:81})" disabled>
+      <span>Mode</span><span id="stMode" class="state">--</span>
+    </button>
+    <button id="btnRange" class="ctrl" onclick="sendCmd({action:'toggle',code:80})" disabled>
+      <span>Range</span><span id="stRange" class="state">--</span>
+    </button>
+    <button id="btnClock" class="ctrl" onclick="syncClock()" disabled>
+      <span>Clock</span><span id="stClock" class="state">--:--</span>
+    </button>
+  </div>
+
+  <div class="meta">
+    <span id="sysLine">MQTT: disconnected</span>
+    <span id="ageLine">--</span>
+  </div>
+
+  <details id="sysDrawer">
+    <summary>System</summary>
+    <div class="drawer">
+      <div id="diagText" style="font-size:12px;color:var(--muted)">Waiting for telemetry...</div>
+      <div class="btns">
+        <button class="mini-btn" onclick="sendCmd({action:'status'})">Refresh</button>
+        <button id="btnTx" class="mini-btn" onclick="toggleTx()">Mute TX</button>
+        <a id="otaLink" class="btn mini-btn hidden" href="#" target="_blank">Local OTA</a>
+        <button class="mini-btn" onclick="rebootTub()">Reboot</button>
+      </div>
+    </div>
+  </details>
+
+  <details id="brokerDrawer">
+    <summary>Broker</summary>
+    <div class="drawer">
+      <div class="field">
+        <label for="cfgUrl">WSS URL</label>
+        <input id="cfgUrl" type="url" placeholder="wss://your-broker.example.com/mqtt">
+      </div>
+      <div class="field">
+        <label for="cfgUser">Username</label>
+        <input id="cfgUser" type="text" autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="cfgPass">Password</label>
+        <input id="cfgPass" type="password" autocomplete="current-password">
+      </div>
+      <div class="field">
+        <label for="cfgPrefix">Prefix</label>
+        <input id="cfgPrefix" type="text" value="hottub">
+      </div>
+      <div id="errText" class="err-msg hidden"></div>
+      <div class="btns">
+        <button class="mini-btn primary" onclick="saveAndConnect()">Connect</button>
+        <button class="mini-btn" onclick="disconnectBroker()">Disconnect</button>
+      </div>
+    </div>
+  </details>
+</div>
+
+<script>
+const STORE_KEY = 'cedartub_mqtt_v1';
+const hmNames   = {0:'Ready', 1:'Rest', 3:'Ready/Rest'};
+const pNames    = ['Off','Low','High','?'];
+
+let client      = null;
+let cfg         = loadCfg();
+let brokerUp    = false;
+let tubOnline   = false;
+let lastData    = null;
+let lastRxMs    = 0;
+let pendingTemp = null;
+let tempTimer   = null;
+
+function loadCfg() {
+  try {
+    return Object.assign({url:'', user:'', pass:'', prefix:'hottub'},
+      JSON.parse(localStorage.getItem(STORE_KEY) || '{}'));
+  } catch (e) {
+    return {url:'', user:'', pass:'', prefix:'hottub'};
+  }
+}
+
+function hydrateForm() {
+  document.getElementById('cfgUrl').value    = cfg.url;
+  document.getElementById('cfgUser').value   = cfg.user;
+  document.getElementById('cfgPass').value   = cfg.pass;
+  document.getElementById('cfgPrefix').value = cfg.prefix || 'hottub';
+  if (!cfg.url) document.getElementById('brokerDrawer').open = true;
+}
+
+function showErr(msg) {
+  const el = document.getElementById('errText');
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+}
+
+function fmtTemp(v, c) {
+  return v.toFixed(c ? 1 : 0) + (c ? '°C' : '°F');
+}
+
+function setControlsEnabled(en) {
+  document.querySelectorAll('.ctrl, .step-btn').forEach(b => b.disabled = !en);
+}
+
+function sendCmd(obj) {
+  if (!client || !brokerUp) return;
+  client.publish(`${cfg.prefix}/cmd`, JSON.stringify(obj), {qos:0, retain:false});
+}
+
+function stepTemp(dir) {
+  if (!lastData || !lastData.spa.valid) return;
+  const s = lastData.spa;
+  const c = s.isCelsius;
+  const step = c ? 0.5 : 1.0;
+  const minT = c ? (s.highRange ? 26.5 : 10.0) : (s.highRange ? 80 : 50);
+  const maxT = c ? (s.highRange ? 40.0 : 37.0) : (s.highRange ? 104 : 99);
+
+  if (pendingTemp === null) pendingTemp = s.setTemp;
+  pendingTemp = Math.min(maxT, Math.max(minT, +(pendingTemp + dir * step).toFixed(1)));
+
+  const el = document.getElementById('setTemp');
+  el.textContent = fmtTemp(pendingTemp, c);
+  el.classList.add('pending');
+
+  clearTimeout(tempTimer);
+  tempTimer = setTimeout(() => {
+    sendCmd({action:'temp', val:pendingTemp});
+    setTimeout(() => {
+      pendingTemp = null;
+      el.classList.remove('pending');
+      render();
+    }, 900);
+  }, 600);
+}
+
+function syncClock() {
+  const now = new Date();
+  sendCmd({action:'time', h:now.getHours(), m:now.getMinutes()});
+}
+
+function toggleTx() {
+  if (!lastData) return;
+  sendCmd({action:'tx', en:lastData.txEnabled ? 0 : 1});
+}
+
+function rebootTub() {
+  if (!confirm('Reboot ESP32 bridge?')) return;
+  sendCmd({action:'reboot'});
+}
+
+function render() {
+  const tp = document.getElementById('tubPill');
+  const hp = document.getElementById('heatPill');
+
+  if (!brokerUp) {
+    tp.textContent = 'BROKER OFF'; tp.className = 'pill err';
+  } else if (!tubOnline) {
+    tp.textContent = 'TUB OFFLINE'; tp.className = 'pill err';
+  } else if (lastData && lastData.safeMode) {
+    tp.textContent = 'SAFE MODE'; tp.className = 'pill err';
+  } else if (lastData && !lastData.txEnabled) {
+    tp.textContent = 'RX ONLY'; tp.className = 'pill warn';
+  } else if (lastData && lastData.bus.channel > 0) {
+    tp.textContent = 'CH ' + lastData.bus.channel.toString(16).toUpperCase().padStart(2,'0');
+    tp.className = 'pill ok';
+  } else {
+    tp.textContent = 'JOINING'; tp.className = 'pill warn';
+  }
+
+  const ready = brokerUp && tubOnline && lastData && !lastData.safeMode &&
+                lastData.txEnabled && lastData.bus.channel > 0 && lastData.spa.valid;
+  setControlsEnabled(!!ready);
+
+  if (!lastData) return;
+  const d = lastData;
+  const s = d.spa;
+  const c = s.isCelsius;
+
+  document.getElementById('curTemp').textContent =
+    s.valid ? (s.tempValid ? fmtTemp(s.currentTemp, c) : '---') : '--';
+  if (pendingTemp === null) {
+    document.getElementById('setTemp').textContent = s.valid ? fmtTemp(s.setTemp, c) : '--';
+  }
+
+  hp.textContent = s.valid ? (s.heating ? 'HEATING' : 'IDLE') : 'IDLE';
+  hp.className   = s.heating ? 'pill hot' : 'pill';
+
+  // Animate Cedar Tub SVG
+  const svg = document.getElementById('tubSvg');
+  const jetLvl = Math.max(s.pump1 || 0, s.pump2 || 0);
+  svg.classList.toggle('is-heating', !!s.heating && tubOnline);
+  svg.classList.toggle('jets-low',  jetLvl === 1 && tubOnline);
+  svg.classList.toggle('jets-high', jetLvl >= 2 && tubOnline);
+
+  const setBtn = (id, stId, txt, cls) => {
+    const b = document.getElementById(id);
+    b.classList.remove('active','warm');
+    if (cls) b.classList.add(cls);
+    document.getElementById(stId).textContent = txt;
+  };
+  setBtn('btnP1', 'stP1', s.valid ? pNames[s.pump1] : '--', s.pump1 > 0 ? 'active' : '');
+  setBtn('btnP2', 'stP2', s.valid ? pNames[s.pump2] : '--', s.pump2 > 0 ? 'active' : '');
+  setBtn('btnLight', 'stLight', s.valid ? (s.light1 ? 'On' : 'Off') : '--', s.light1 ? 'warm' : '');
+  setBtn('btnMode', 'stMode', s.valid ? (hmNames[s.heatMode] || s.heatMode) : '--', s.heatMode === 0 ? 'warm' : '');
+  setBtn('btnRange', 'stRange', s.valid ? (s.highRange ? 'High' : 'Low') : '--', s.highRange ? 'warm' : '');
+
+  const hh = String(s.hour).padStart(2,'0');
+  const mm = String(s.minute).padStart(2,'0');
+  document.getElementById('stClock').textContent = s.valid ? `${hh}:${mm}` : '--:--';
+
+  document.getElementById('sysLine').textContent = `${d.fw} | ${d.rssi} dBm | ${d.ip}`;
+  document.getElementById('btnTx').textContent   = d.txEnabled ? 'Mute TX' : 'Arm TX';
+  document.getElementById('diagText').textContent =
+    `Valid: ${d.bus.validFrames} | CRC Err: ${d.bus.crcErrors} | TX Cmd: ${d.bus.txCmd} | NTS: ${d.bus.txNts} | Up: ${d.uptimeSec}s`;
+
+  const ota = document.getElementById('otaLink');
+  if (d.ip && d.ip !== '0.0.0.0') {
+    ota.href = `http://${d.ip}/update`;
+    ota.classList.remove('hidden');
+  }
+}
+
+function disconnectBroker() {
+  if (client) {
+    client.end(true);
+    client = null;
+  }
+  brokerUp = false;
+  render();
+}
+
+function connectBroker() {
+  disconnectBroker();
+  showErr('');
+  if (!cfg.url) return;
+
+  const opts = {
+    reconnectPeriod: 4000,
+    connectTimeout: 8000,
+    clean: true,
+    clientId: 'cedartub_ui_' + Math.random().toString(16).slice(2, 8)
+  };
+  if (cfg.user) opts.username = cfg.user;
+  if (cfg.pass) opts.password = cfg.pass;
+
+  try {
+    client = mqtt.connect(cfg.url, opts);
+  } catch (e) {
+    showErr(e.message);
+    return;
+  }
+
+  client.on('connect', () => {
+    brokerUp = true;
+    showErr('');
+    document.getElementById('brokerDrawer').open = false;
+    client.subscribe([`${cfg.prefix}/online`, `${cfg.prefix}/status`]);
+    render();
+  });
+
+  client.on('close', () => { brokerUp = false; render(); });
+  client.on('offline', () => { brokerUp = false; render(); });
+  client.on('error', (err) => { showErr(err.message || 'Connection error'); });
+
+  client.on('message', (topic, payload) => {
+    const str = payload.toString();
+    if (topic === `${cfg.prefix}/online`) {
+      tubOnline = (str.trim() === 'online');
+      render();
+    } else if (topic === `${cfg.prefix}/status`) {
+      try {
+        lastData = JSON.parse(str);
+        lastRxMs = Date.now();
+        render();
+      } catch (e) {}
+    }
+  });
+}
+
+function saveAndConnect() {
+  cfg = {
+    url:    document.getElementById('cfgUrl').value.trim(),
+    user:   document.getElementById('cfgUser').value.trim(),
+    pass:   document.getElementById('cfgPass').value,
+    prefix: (document.getElementById('cfgPrefix').value.trim() || 'hottub').replace(/\/+$/, '')
+  };
+  localStorage.setItem(STORE_KEY, JSON.stringify(cfg));
+  connectBroker();
+}
+
+setInterval(() => {
+  const el = document.getElementById('ageLine');
+  if (!lastRxMs) { el.textContent = '--'; return; }
+  const sec = Math.floor((Date.now() - lastRxMs) / 1000);
+  el.textContent = sec < 5 ? 'live' : `${sec}s ago`;
+}, 1000);
+
+hydrateForm();
+if (cfg.url) connectBroker();
+</script>
+</body>
+</html>
