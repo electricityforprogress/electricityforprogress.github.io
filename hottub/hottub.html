@@ -21,7 +21,7 @@
   .wrap { max-width:480px; margin:0 auto; display:grid; gap:12px; }
   .bar { display:flex; justify-content:space-between; align-items:center; gap:8px; }
   h1 { margin:0; font-size:15px; letter-spacing:0.12em; text-transform:uppercase; }
-  .pills { display:flex; gap:6px; align-items:center; }
+  .pills { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
   .pill {
     display:inline-flex; align-items:center; padding:3px 10px; border-radius:999px;
     font-size:11px; letter-spacing:0.06em; text-transform:uppercase;
@@ -31,6 +31,7 @@
   .pill.warn { color:var(--amber); border-color:#573c0d; background:#261a06; }
   .pill.err  { color:var(--red);   border-color:#5c1e1e; background:#290d0d; }
   .pill.hot  { color:var(--amber); border-color:#784d0e; background:#2b1c06; }
+  .pill.cool { color:var(--cyan);  border-color:#154b66; background:#0b2230; }
 
   .card {
     background:var(--panel); border:1px solid var(--line);
@@ -42,8 +43,13 @@
   /* --- Cedar Tub Animations --- */
   .hottub-svg #tub-steam { opacity:0; transition:opacity 0.6s ease; }
   .hottub-svg #tub-steam path { transform-box:fill-box; transform-origin:center; }
-  .hottub-svg .ripple { opacity:0.35; transition:opacity 0.4s ease; }
+  .hottub-svg .ripple { opacity:0.32; transition:opacity 0.4s ease; }
   .hottub-svg .ripple path { transform-box:fill-box; transform-origin:center; }
+  .hottub-svg #water-surface { transition:filter 0.5s ease; }
+
+  .hottub-svg.light-on #water-surface {
+    filter:brightness(1.28) drop-shadow(0 0 10px rgba(99,215,238,0.85));
+  }
 
   .hottub-svg.is-heating #tub-steam { opacity:0.9; }
   .hottub-svg.is-heating #tub-steam path { animation:steamRise 2.4s ease-in-out infinite; }
@@ -56,8 +62,11 @@
     100% { opacity:0;   transform:translate(0px,-16px) scaleY(1.1); }
   }
 
+  .hottub-svg.is-filtering .ripple { opacity:0.65; }
+  .hottub-svg.is-filtering .ripple path { stroke-dasharray:26 12; animation:jetChurn 2.6s linear infinite; }
+
   .hottub-svg.jets-low .ripple, .hottub-svg.jets-high .ripple { opacity:0.95; }
-  .hottub-svg.jets-low .ripple path { stroke-dasharray:24 10; animation:jetChurn 1.6s linear infinite; }
+  .hottub-svg.jets-low .ripple path { stroke-dasharray:24 10; animation:jetChurn 1.5s linear infinite; }
   .hottub-svg.jets-high .ripple path {
     stroke:#d8f8ff; stroke-width:2.8; stroke-dasharray:18 8;
     animation:jetChurn 0.55s linear infinite;
@@ -75,6 +84,7 @@
     background:var(--well); border:1px solid var(--line); border-radius:10px; padding:12px 14px;
   }
   .lbl { color:var(--muted); font-size:10px; letter-spacing:0.12em; text-transform:uppercase; }
+  .sub-lbl { color:var(--muted); font-size:10px; margin-top:3px; }
   .temp-now {
     font-size:46px; font-weight:700; line-height:1; letter-spacing:-0.02em;
     font-variant-numeric:tabular-nums; color:#f8fafc;
@@ -96,9 +106,18 @@
   .step-btn { width:44px; height:44px; font-size:22px; font-weight:700; }
   .step-btn:hover:not(:disabled) { border-color:var(--cyan); }
 
+  /* Jets 1 3-state selector */
+  .seg-wrap { display:grid; gap:6px; }
+  .seg { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .seg button {
+    padding:10px 6px; font-size:12px; font-weight:700;
+    letter-spacing:0.08em; text-transform:uppercase;
+  }
+  .seg button.active { border-color:var(--cyan); background:#0f2636; color:var(--cyan); }
+
   .controls { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
   .ctrl {
-    display:grid; gap:6px; justify-items:center; padding:13px 6px;
+    display:grid; gap:5px; justify-items:center; padding:12px 6px;
     font-size:12px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase;
   }
   .ctrl .state { font-size:11px; font-weight:400; color:var(--muted); }
@@ -114,6 +133,7 @@
   details { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:11px 14px; }
   summary { cursor:pointer; font-size:11px; color:var(--muted); letter-spacing:0.1em; text-transform:uppercase; }
   .drawer { margin-top:12px; display:grid; gap:10px; }
+  .f-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .field { display:grid; gap:4px; }
   .field label { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:0.1em; }
   .field input {
@@ -121,6 +141,11 @@
     background:var(--well); color:var(--text); font:inherit; font-size:13px;
   }
   .field input:focus { outline:none; border-color:var(--cyan); }
+  .f-card {
+    background:var(--well); border:1px solid var(--line);
+    border-radius:10px; padding:10px; display:grid; gap:8px;
+  }
+  .f-head { display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:700; text-transform:uppercase; }
   .btns { display:flex; gap:8px; flex-wrap:wrap; }
   .mini-btn { padding:7px 12px; font-size:11px; border-radius:8px; text-transform:uppercase; letter-spacing:0.06em; }
   .mini-btn.primary { border-color:var(--cyan); background:#0f2636; color:var(--cyan); }
@@ -133,6 +158,7 @@
   <div class="bar">
     <h1>Cedar Tub</h1>
     <div class="pills">
+      <span id="fltPill" class="pill hidden">FILTER</span>
       <span id="heatPill" class="pill">IDLE</span>
       <span id="tubPill" class="pill warn">OFFLINE</span>
     </div>
@@ -199,7 +225,7 @@
         <g id="tub-water" clip-path="url(#tubInside)">
           <rect x="90" y="70" width="170" height="65" fill="#b86832"/>
           <path class="grain" d="M 115 72 L 115 104 M 138 70 L 138 102 M 162 70 L 162 100 M 188 70 L 188 100 M 212 70 L 212 102 M 235 72 L 235 104"/>
-          <ellipse cx="175" cy="113" rx="82" ry="27" fill="url(#waterGrad)" stroke="#1b7d99" stroke-width="1.5"/>
+          <ellipse id="water-surface" cx="175" cy="113" rx="82" ry="27" fill="url(#waterGrad)" stroke="#1b7d99" stroke-width="1.5"/>
           <g class="ripple">
             <path d="M 122 110 A 56 17 0 0 1 154 96"/>
             <path d="M 164 94 A 56 17 0 0 1 196 95"/>
@@ -236,17 +262,21 @@
           <div id="setTemp" class="set-val">--</div>
           <button class="step-btn" onclick="stepTemp(1)" disabled>+</button>
         </div>
+        <div id="rangeBounds" class="sub-lbl">Range --</div>
       </div>
     </div>
   </div>
 
+  <div class="card seg-wrap">
+    <div class="lbl">Jets</div>
+    <div class="seg">
+      <button id="jet0" class="jet-btn" onclick="sendCmd({action:'pump',level:0})" disabled>Off</button>
+      <button id="jet1" class="jet-btn" onclick="sendCmd({action:'pump',level:1})" disabled>Low</button>
+      <button id="jet2" class="jet-btn" onclick="sendCmd({action:'pump',level:2})" disabled>High</button>
+    </div>
+  </div>
+
   <div class="controls">
-    <button id="btnP1" class="ctrl" onclick="sendCmd({action:'toggle',code:4})" disabled>
-      <span>Jets 1</span><span id="stP1" class="state">--</span>
-    </button>
-    <button id="btnP2" class="ctrl" onclick="sendCmd({action:'toggle',code:5})" disabled>
-      <span>Jets 2</span><span id="stP2" class="state">--</span>
-    </button>
     <button id="btnLight" class="ctrl" onclick="sendCmd({action:'toggle',code:17})" disabled>
       <span>Light</span><span id="stLight" class="state">--</span>
     </button>
@@ -259,12 +289,47 @@
     <button id="btnClock" class="ctrl" onclick="syncClock()" disabled>
       <span>Clock</span><span id="stClock" class="state">--:--</span>
     </button>
+    <button id="btnHold" class="ctrl" onclick="sendCmd({action:'toggle',code:60})" disabled>
+      <span>Hold</span><span id="stHold" class="state">--</span>
+    </button>
+    <button id="btnP2" class="ctrl" onclick="sendCmd({action:'toggle',code:5})" disabled>
+      <span>Aux</span><span id="stP2" class="state">--</span>
+    </button>
   </div>
 
   <div class="meta">
     <span id="sysLine">MQTT: disconnected</span>
     <span id="ageLine">--</span>
   </div>
+
+  <details id="filterDrawer">
+    <summary>Filters</summary>
+    <div class="drawer">
+      <div class="f-card">
+        <div class="f-head"><span>Filter 1</span><span id="f1State" style="color:var(--muted);font-weight:400">--</span></div>
+        <div class="f-grid">
+          <div class="field"><label for="f1Start">Start</label><input id="f1Start" type="time" value="20:00"></div>
+          <div class="field"><label for="f1Dur">Duration (HH:MM)</label><input id="f1Dur" type="time" value="02:00"></div>
+        </div>
+      </div>
+      <div class="f-card">
+        <div class="f-head">
+          <span>Filter 2</span>
+          <label style="display:flex;align-items:center;gap:6px;font-weight:400;cursor:pointer">
+            <input id="f2En" type="checkbox"> Enable
+          </label>
+        </div>
+        <div class="f-grid">
+          <div class="field"><label for="f2Start">Start</label><input id="f2Start" type="time" value="08:00"></div>
+          <div class="field"><label for="f2Dur">Duration (HH:MM)</label><input id="f2Dur" type="time" value="02:00"></div>
+        </div>
+      </div>
+      <div class="btns">
+        <button class="mini-btn primary" onclick="saveFilters()">Save</button>
+        <button class="mini-btn" onclick="sendCmd({action:'syncfilters'})">Read</button>
+      </div>
+    </div>
+  </details>
 
   <details id="sysDrawer">
     <summary>System</summary>
@@ -320,6 +385,7 @@ let lastData    = null;
 let lastRxMs    = 0;
 let pendingTemp = null;
 let tempTimer   = null;
+let filtersHydrated = false;
 
 function loadCfg() {
   try {
@@ -348,8 +414,15 @@ function fmtTemp(v, c) {
   return v.toFixed(c ? 1 : 0) + (c ? '°C' : '°F');
 }
 
+function pad2(n) { return String(n || 0).padStart(2, '0'); }
+
+function parseHM(val) {
+  const parts = (val || '00:00').split(':');
+  return [parseInt(parts[0], 10) || 0, parseInt(parts[1], 10) || 0];
+}
+
 function setControlsEnabled(en) {
-  document.querySelectorAll('.ctrl, .step-btn').forEach(b => b.disabled = !en);
+  document.querySelectorAll('.ctrl, .step-btn, .jet-btn').forEach(b => b.disabled = !en);
 }
 
 function sendCmd(obj) {
@@ -363,7 +436,7 @@ function stepTemp(dir) {
   const c = s.isCelsius;
   const step = c ? 0.5 : 1.0;
   const minT = c ? (s.highRange ? 26.5 : 10.0) : (s.highRange ? 80 : 50);
-  const maxT = c ? (s.highRange ? 40.0 : 37.0) : (s.highRange ? 104 : 99);
+  const maxT = c ? (s.highRange ? 40.0 : 26.5) : (s.highRange ? 104 : 80);
 
   if (pendingTemp === null) pendingTemp = s.setTemp;
   pendingTemp = Math.min(maxT, Math.max(minT, +(pendingTemp + dir * step).toFixed(1)));
@@ -388,6 +461,16 @@ function syncClock() {
   sendCmd({action:'time', h:now.getHours(), m:now.getMinutes()});
 }
 
+function saveFilters() {
+  const [f1H, f1M]   = parseHM(document.getElementById('f1Start').value);
+  const [f1dH, f1dM] = parseHM(document.getElementById('f1Dur').value);
+  const [f2H, f2M]   = parseHM(document.getElementById('f2Start').value);
+  const [f2dH, f2dM] = parseHM(document.getElementById('f2Dur').value);
+  const f2En = document.getElementById('f2En').checked ? 1 : 0;
+  filtersHydrated = false;
+  sendCmd({action:'filter', f1H, f1M, f1dH, f1dM, f2En, f2H, f2M, f2dH, f2dM});
+}
+
 function toggleTx() {
   if (!lastData) return;
   sendCmd({action:'tx', en:lastData.txEnabled ? 0 : 1});
@@ -401,6 +484,7 @@ function rebootTub() {
 function render() {
   const tp = document.getElementById('tubPill');
   const hp = document.getElementById('heatPill');
+  const fp = document.getElementById('fltPill');
 
   if (!brokerUp) {
     tp.textContent = 'BROKER OFF'; tp.className = 'pill err';
@@ -432,15 +516,32 @@ function render() {
     document.getElementById('setTemp').textContent = s.valid ? fmtTemp(s.setTemp, c) : '--';
   }
 
+  const bounds = c ? (s.highRange ? '26.5-40°C' : '10-26.5°C') : (s.highRange ? '80-104°F' : '50-80°F');
+  document.getElementById('rangeBounds').textContent = s.valid ? `${s.highRange ? 'High' : 'Low'} ${bounds}` : 'Range --';
+
   hp.textContent = s.valid ? (s.heating ? 'HEATING' : 'IDLE') : 'IDLE';
   hp.className   = s.heating ? 'pill hot' : 'pill';
+
+  const fm = s.filterMode || 0;
+  fp.classList.toggle('hidden', fm === 0);
+  if (fm > 0) {
+    fp.textContent = fm === 1 ? 'F1 RUN' : (fm === 2 ? 'F2 RUN' : 'F1/F2 RUN');
+    fp.className   = 'pill cool';
+  }
 
   // Animate Cedar Tub SVG
   const svg = document.getElementById('tubSvg');
   const jetLvl = Math.max(s.pump1 || 0, s.pump2 || 0);
-  svg.classList.toggle('is-heating', !!s.heating && tubOnline);
-  svg.classList.toggle('jets-low',  jetLvl === 1 && tubOnline);
-  svg.classList.toggle('jets-high', jetLvl >= 2 && tubOnline);
+  svg.classList.toggle('is-heating',   !!s.heating && tubOnline);
+  svg.classList.toggle('is-filtering', fm > 0 && jetLvl === 0 && tubOnline);
+  svg.classList.toggle('jets-low',     jetLvl === 1 && tubOnline);
+  svg.classList.toggle('jets-high',    jetLvl >= 2 && tubOnline);
+  svg.classList.toggle('light-on',     !!s.light1 && tubOnline);
+
+  // Jets 1 segmented selector
+  for (let i = 0; i <= 2; i++) {
+    document.getElementById('jet' + i).classList.toggle('active', s.valid && s.pump1 === i);
+  }
 
   const setBtn = (id, stId, txt, cls) => {
     const b = document.getElementById(id);
@@ -448,20 +549,29 @@ function render() {
     if (cls) b.classList.add(cls);
     document.getElementById(stId).textContent = txt;
   };
-  setBtn('btnP1', 'stP1', s.valid ? pNames[s.pump1] : '--', s.pump1 > 0 ? 'active' : '');
-  setBtn('btnP2', 'stP2', s.valid ? pNames[s.pump2] : '--', s.pump2 > 0 ? 'active' : '');
   setBtn('btnLight', 'stLight', s.valid ? (s.light1 ? 'On' : 'Off') : '--', s.light1 ? 'warm' : '');
-  setBtn('btnMode', 'stMode', s.valid ? (hmNames[s.heatMode] || s.heatMode) : '--', s.heatMode === 0 ? 'warm' : '');
+  setBtn('btnMode',  'stMode',  s.valid ? (hmNames[s.heatMode] || s.heatMode) : '--', s.heatMode === 0 ? 'warm' : '');
   setBtn('btnRange', 'stRange', s.valid ? (s.highRange ? 'High' : 'Low') : '--', s.highRange ? 'warm' : '');
+  setBtn('btnHold',  'stHold',  s.valid ? (s.hold ? 'Active' : 'Off') : '--', s.hold ? 'active' : '');
+  setBtn('btnP2',    'stP2',    s.valid ? pNames[s.pump2] : '--', s.pump2 > 0 ? 'active' : '');
+  document.getElementById('stClock').textContent = s.valid ? `${pad2(s.hour)}:${pad2(s.minute)}` : '--:--';
 
-  const hh = String(s.hour).padStart(2,'0');
-  const mm = String(s.minute).padStart(2,'0');
-  document.getElementById('stClock').textContent = s.valid ? `${hh}:${mm}` : '--:--';
+  // Hydrate Filter 1 & Filter 2 inputs once synced (unless drawer is actively open & edited)
+  const f = d.filters;
+  if (f && f.valid && (!filtersHydrated || !document.getElementById('filterDrawer').open)) {
+    document.getElementById('f1Start').value = `${pad2(f.f1H)}:${pad2(f.f1M)}`;
+    document.getElementById('f1Dur').value   = `${pad2(f.f1dH)}:${pad2(f.f1dM)}`;
+    document.getElementById('f2En').checked  = !!f.f2En;
+    document.getElementById('f2Start').value = `${pad2(f.f2H)}:${pad2(f.f2M)}`;
+    document.getElementById('f2Dur').value   = `${pad2(f.f2dH)}:${pad2(f.f2dM)}`;
+    document.getElementById('f1State').textContent = 'Synced';
+    filtersHydrated = true;
+  }
 
   document.getElementById('sysLine').textContent = `${d.fw} | ${d.rssi} dBm | ${d.ip}`;
   document.getElementById('btnTx').textContent   = d.txEnabled ? 'Mute TX' : 'Arm TX';
   document.getElementById('diagText').textContent =
-    `Valid: ${d.bus.validFrames} | CRC Err: ${d.bus.crcErrors} | TX Cmd: ${d.bus.txCmd} | NTS: ${d.bus.txNts} | Up: ${d.uptimeSec}s`;
+    `SSID: ${d.ssid || '--'} | Valid: ${d.bus.validFrames} | CRC: ${d.bus.crcErrors} | TX: ${d.bus.txCmd} | Up: ${d.uptimeSec}s`;
 
   const ota = document.getElementById('otaLink');
   if (d.ip && d.ip !== '0.0.0.0') {
@@ -508,9 +618,9 @@ function connectBroker() {
     render();
   });
 
-  client.on('close', () => { brokerUp = false; render(); });
+  client.on('close',   () => { brokerUp = false; render(); });
   client.on('offline', () => { brokerUp = false; render(); });
-  client.on('error', (err) => { showErr(err.message || 'Connection error'); });
+  client.on('error',   (err) => { showErr(err.message || 'Connection error'); });
 
   client.on('message', (topic, payload) => {
     const str = payload.toString();
