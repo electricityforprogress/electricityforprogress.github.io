@@ -345,7 +345,11 @@
           if (legacy) return legacy;
         } catch (e) {}
       }
-      return '';
+      try {
+        const shared = localStorage.getItem('biolistener_broker_pass');
+        if (shared !== null && shared !== '') return shared;
+      } catch (e) {}
+      return 'Password123';
     }
 
     setRole(nextRole, options = {}) {
@@ -875,14 +879,11 @@
       this.brokerPass = String(password || '');
       try {
         localStorage.setItem(`biolistener_mqtt_user_${this.role}`, this.brokerUser);
+        localStorage.setItem('biolistener_broker_pass', this.brokerPass);
         if (typeof sessionStorage !== 'undefined') {
           sessionStorage.setItem(`biolistener_mqtt_pass_${this.role}`, this.brokerPass);
         }
       } catch (e) {}
-      if (password !== undefined) {
-		  this.brokerPass = String(password);
-		  try { localStorage.setItem('biolistener_broker_pass', this.brokerPass); } catch (e) {}
-       }
     }
 
     switchBroker(newUrl, username, password) {
@@ -1492,6 +1493,7 @@
           species: isSelfEcho ? 'Active Broadcast' : (defaults.plantSummary || defaults.species || 'Live Plant Sensor'),
           plantSummary: defaults.plantSummary || '',
           channels: defaults.channels || 4,
+          activeCh: Array.isArray(defaults.activeCh) ? defaults.activeCh.slice(0, 4).map(v => Boolean(v)) : null,
           hw: defaults.hw || '',
           rssi: defaults.rssi ?? null,
           isVirtualUtc: false,
@@ -1565,6 +1567,10 @@
           : (data.location || (entry.config && entry.config.info && entry.config.info.location) || 'Remote Cloud Feed');
         const nextSummary = data.plantSummary || (entry.config && entry.config.plantSummary) || data.species || entry.species || 'Live Plant Sensor';
         const nextChannels = Math.max(1, Math.min(4, parseInt(data.channels, 10) || entry.channels || 4));
+        const nextActiveCh = Array.isArray(data.activeCh)
+          ? Array.from({ length: nextChannels }, (_, idx) => Boolean(data.activeCh[idx]))
+          : entry.activeCh;
+        const activeChChanged = JSON.stringify(entry.activeCh) !== JSON.stringify(nextActiveCh);
         const metaEnv = (Core && typeof Core.normalizeEnvSensorPayload === 'function')
           ? Core.normalizeEnvSensorPayload(data)
           : null;
@@ -1575,6 +1581,7 @@
           entry.location !== nextLoc ||
           entry.plantSummary !== nextSummary ||
           entry.channels !== nextChannels ||
+          activeChChanged ||
           !entry.hasLiveMeta;
 
         entry.namespace = namespace;
@@ -1583,6 +1590,7 @@
         entry.plantSummary = nextSummary;
         entry.species = nextSummary;
         entry.channels = nextChannels;
+        entry.activeCh = nextActiveCh;
         entry.hw = data.hw || entry.hw || '';
         if (typeof data.rssi === 'number') entry.rssi = data.rssi;
         entry.hasLiveMeta = true;

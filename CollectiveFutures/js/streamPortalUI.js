@@ -1077,22 +1077,29 @@
 
     // 2. Live feeds summary + Clear Idle visibility
     const liveMqttFeeds = st.feeds.filter(f => !f.isVirtualUtc);
-    const idleRemoteCount = liveMqttFeeds.filter(f => !f.isSelfBroadcast && (f.msgCount || 0) === 0).length;
+    const idleRemoteCount = liveMqttFeeds.filter(f => {
+      if (f.isSelfBroadcast || (f.msgCount || 0) > 0) return false;
+      if (Array.isArray(f.activeCh) && f.activeCh.some(Boolean)) return false;
+      return true;
+    }).length;
     if ($('mqtt-live-feeds-summary')) {
       const activeStreamTotal = liveMqttFeeds.reduce((acc, f) => {
+        if (Array.isArray(f.activeCh)) {
+          return acc + f.activeCh.filter(Boolean).length;
+        }
         const activeChs = Array.isArray(f.chStats) ? f.chStats.filter(c => c.msgCount > 0).length : 0;
         return acc + activeChs;
       }, 0);
       $('mqtt-live-feeds-summary').textContent = activeStreamTotal > 0
-        ? `${activeStreamTotal} active stream${activeStreamTotal === 1 ? '' : 's'}`
-        : (liveMqttFeeds.length > 0 ? `${liveMqttFeeds.length} ready` : 'Local');
+        ? `${activeStreamTotal} live sensor${activeStreamTotal === 1 ? '' : 's'}`
+        : (liveMqttFeeds.length > 0 ? `${liveMqttFeeds.length} online` : 'Local');
       $('mqtt-live-feeds-summary').style.color = activeStreamTotal > 0 ? 'var(--green)' : '#8b949e';
     }
     if ($('btn-mqtt-clear-stale')) {
       $('btn-mqtt-clear-stale').style.display = idleRemoteCount > 0 ? 'inline-flex' : 'none';
     }
 
-    // 3. In-place packet counter updates for rendered live stream rows (O(1) Map lookup, zero DOM flicker)
+    // 3. In-place packet/sensor counter updates for rendered live stream rows
     document.querySelectorAll('[data-stream-pkt-key]').forEach(el => {
       const key = el.getAttribute('data-stream-pkt-key') || '';
       const parsed = window.BioQuadCore && window.BioQuadCore.parseStreamSelectValue
@@ -1110,9 +1117,15 @@
         ? st.txChStats[parsed.remoteCh].msgCount
         : 0;
       const count = Math.max(rxPkts, txPkts);
-      const nextPktTxt = count > 0 ? `${count.toLocaleString()} pkts` : 'Idle';
+      const hasSensorMap = Array.isArray(f.activeCh) && parsed.remoteCh < f.activeCh.length;
+      const sensorActive = hasSensorMap ? Boolean(f.activeCh[parsed.remoteCh]) : null;
+      const nextPktTxt = count > 0
+        ? `${count.toLocaleString()} pkts`
+        : (sensorActive === true ? 'Sensor live' : (sensorActive === false ? 'No signal' : 'Ready'));
       if (el.textContent !== nextPktTxt) el.textContent = nextPktTxt;
-      el.style.color = count > 0 ? 'var(--green)' : '#6e7681';
+      el.style.color = count > 0
+        ? 'var(--green)'
+        : (sensorActive === true ? '#7ee787' : (sensorActive === false ? '#6e7681' : '#8b949e'));
     });
   }
 
@@ -1275,7 +1288,7 @@
       return;
     }
 
-    const rows = (window.BioQuadCore && typeof window.BioQuadCore.filterStreamDirectoryRows === 'function')
+    const rawRows = (window.BioQuadCore && typeof window.BioQuadCore.filterStreamDirectoryRows === 'function')
       ? window.BioQuadCore.filterStreamDirectoryRows(st.feeds, {
           query: streamSearchQuery,
           showIdle: showIdleStreams,
@@ -1284,6 +1297,17 @@
           txChStats: st.txChStats
         })
       : [];
+
+    // Hide unplugged multi-channel jacks (activeCh[rCh] === false) unless Show Idle is checked
+    // (keep S1 visible if all channels on a device are unplugged so the device stays discoverable)
+    const rows = rawRows.filter(row => {
+      if (showIdleStreams || row.isVirtualUtc || row.routedLocalChs.length > 0 || row.pktCount > 0) return true;
+      const feedObj = st.feeds.find(f => f.feedId === row.feedId);
+      if (!feedObj || !Array.isArray(feedObj.activeCh)) return true;
+      const anyActiveOnDevice = feedObj.activeCh.some(Boolean);
+      if (!anyActiveOnDevice) return row.remoteCh === 0;
+      return Boolean(feedObj.activeCh[row.remoteCh]);
+    });
 
     if ($('feeds-visible-count')) {
       $('feeds-visible-count').textContent = `${rows.length} shown`;
@@ -1315,12 +1339,26 @@
       if (row.location) plantBits.push(row.location);
       const safeBotanical = escapeHtml(plantBits.join(' · '));
       const isRouted = row.routedLocalChs.length > 0;
-      const dotColor = row.isVirtualUtc ? 'var(--yellow)' : (row.pktCount > 0 ? 'var(--green)' : '#6e7681');
-      const dotChar = row.isVirtualUtc ? '●' : (row.pktCount > 0 ? '●' : '○');
-      const tagText = row.isVirtualUtc ? 'UTC' : (row.isSelfBroadcast ? 'SELF' : 'LIVE');
-      const tagColor = row.isVirtualUtc ? 'var(--yellow)' : (row.isSelfBroadcast ? 'var(--cyan)' : 'var(--green)');
-      const pktText = row.isVirtualUtc ? 'UTC' : (row.pktCount > 0 ? `${row.pktCount.toLocaleString()} pkts` : 'Idle');
-      const pktColor = row.isVirtualUtc ? 'var(--yellow)' : (row.pktCount > 0 ? 'var(--green)' : '#6e7681');
+      const feedObj = st.feeds.find(f => f.feedId === row.feedId);
+      const hasSensorMap = Boolean(feedObj && Array.isArray(feedObj.activeCh) && row.remoteCh < feedObj.activeCh.length);
+      const sensorActive = hasSensorMap ? Boolean(feedObj.activeCh[row.remoteCh]) : null;
+      const isStreamLive = row.pktCount > 0 || sensorActive === true;
+      const isUnplugged = !row.isVirtualUtc && row.pktCount === 0 && sensorActive === false;
+
+      const dotColor = row.isVirtualUtc ? 'var(--yellow)' : (isStreamLive ? 'var(--green)' : (isUnplugged ? '#484f58' : '#58a6ff'));
+      const dotChar = row.isVirtualUtc ? '●' : ((isStreamLive || sensorActive === null) ? '●' : '○');
+      const tagText = row.isVirtualUtc
+        ? 'UTC'
+        : (row.isSelfBroadcast ? 'SELF' : (isUnplugged ? 'NO SIGNAL' : (isStreamLive ? 'LIVE' : 'ONLINE')));
+      const tagColor = row.isVirtualUtc
+        ? 'var(--yellow)'
+        : (row.isSelfBroadcast ? 'var(--cyan)' : (isUnplugged ? '#6e7681' : (isStreamLive ? 'var(--green)' : '#58a6ff')));
+      const pktText = row.isVirtualUtc
+        ? 'UTC'
+        : (row.pktCount > 0 ? `${row.pktCount.toLocaleString()} pkts` : (sensorActive === true ? 'Sensor live' : (isUnplugged ? 'No sensor' : 'Ready')));
+      const pktColor = row.isVirtualUtc
+        ? 'var(--yellow)'
+        : (row.pktCount > 0 ? 'var(--green)' : (sensorActive === true ? '#7ee787' : (isUnplugged ? '#6e7681' : '#8b949e')));
 
       let chBtnsHtml = '';
       for (let lCh = 0; lCh < 4; lCh++) {
@@ -1339,7 +1377,7 @@
 
       html += `
         <div class="stream-dir-row" data-stream-row="${safeFeedId}:${row.remoteCh}"
-          style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; background: #161b22; border: 1px solid ${isRouted ? 'rgba(0,240,255,0.55)' : 'var(--border)'}; border-radius: 14px; padding: 6px 11px;">
+          style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; background: #161b22; opacity: ${isUnplugged && !isRouted ? '0.62' : '1'}; border: 1px solid ${isRouted ? 'rgba(0,240,255,0.55)' : 'var(--border)'}; border-radius: 14px; padding: 6px 11px;">
           <div style="display: flex; flex-direction: column; gap: 2px; min-width: 170px; flex: 1; overflow: hidden;">
             <div style="display: flex; align-items: center; gap: 6px; min-width: 0;">
               <span style="color: ${dotColor}; font-size: 10px; flex-shrink: 0;">${dotChar}</span>
