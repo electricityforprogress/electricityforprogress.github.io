@@ -14,7 +14,7 @@
 
   // Known USB Vendor IDs mapped to friendly hardware names after port selection
   const USB_VENDOR_LABELS = {
-    0xCAFE: 'Biodata Quad USB',
+    0xCAFE: 'Biodata USB',
     0x303A: 'ESP32-S3 USB CDC',
     0x10C4: 'ESP32 CP210x',
     0x1A86: 'ESP32 CH34x',
@@ -262,6 +262,7 @@
     performHandshake() {
       clearTimeout(this.handshakeRetryTimer);
       window._hwNetInitialSynced = false;
+      window._hwStateSynced = false;
       const sendInitBurst = () => {
         if (!this.isConnected) return;
         this.sendCommand(`EPOCH:${Date.now()}\n`);
@@ -271,9 +272,9 @@
       };
       // Stage 1: immediate handshake for ESP32-S3 native TinyUSB
       setTimeout(sendInitBurst, 150);
-      // Stage 2: retry if UART bridge auto-reset took ~1s to boot
+      // Stage 2: retry if UART bridge auto-reset took ~1s to boot or state hasn't arrived yet
       this.handshakeRetryTimer = setTimeout(() => {
-        if (this.isConnected && this.rxPacketCount === 0) {
+        if (this.isConnected && (this.rxPacketCount === 0 || !window._hwStateSynced)) {
           sendInitBurst();
         }
       }, 1250);

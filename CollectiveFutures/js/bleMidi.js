@@ -603,14 +603,21 @@ window.connectBLE = async function() {
         }
 
         window._hwNetInitialSynced = false;
-        setTimeout(() => {
-            if (window.bleTxCharacteristic && !isBleMidiMode) {
+        window._hwStateSynced = false;
+        const sendBleInitSync = () => {
+            if (window.bleTxCharacteristic && !isBleMidiMode && window.activeBleDevice && window.activeBleDevice.gatt && window.activeBleDevice.gatt.connected) {
                 window.bleTxQueue.push(`EPOCH:${Date.now()}\n`);
                 window.bleTxQueue.push("SYNC\n");
                 window.bleTxQueue.push("NETGET\n");
                 window.processBleQueue();
             }
-        }, 650);
+        };
+        setTimeout(sendBleInitSync, 450);
+        setTimeout(() => {
+            if (!window._hwStateSynced) {
+                sendBleInitSync();
+            }
+        }, 1850);
         return true;
 
     } catch (error) {
@@ -967,73 +974,111 @@ window.processBiodata = function(payload, source = 'ble') {
     }
 
     // --- PARSE HARDWARE STATE SYNC ---
-    if (payload.type === 'state' && window.synthChannels[chIdx]) {
-        const p = window.synthChannels[chIdx].params;
-        p.threshold = payload.thr;
+    if (payload.type === 'state') {
+        window._hwStateSynced = true;
+        if ((!window.synthChannels || !window.synthChannels[chIdx]) && typeof window.ensureSynths === 'function') {
+            window.ensureSynths();
+        }
+        if (!window.synthChannels || !window.synthChannels[chIdx]) return;
 
-        if (p.threshold > (p.threshMax || 5.0)) {
-            p.threshMax = Math.ceil(p.threshold);
-            if (typeof window.setThresholdMax === 'function') window.setThresholdMax(chIdx, p.threshMax);
+        const feeds = window.bioListenerFeeds || window.bioquadFeeds;
+        // If this physical hardware channel was previously routed to a remote MQTT stream,
+        // clear the remote route so the connected ESP32 owns this channel immediately.
+        if (feeds && Array.isArray(feeds.channelRoutes) && feeds.channelRoutes[chIdx] && typeof feeds.assignRoute === 'function') {
+            feeds.assignRoute(chIdx, null);
         }
 
-        p.sampleSize = payload.win;
-        p.density = payload.den;
-        p.minNote = payload.nMin;
-        p.maxNote = payload.nMax;
-        p.velMin = payload.vMin;
-        p.velMax = payload.vMax;
-        p.spread = payload.spr;
-        p.durMult = payload.dur;
-        p.quantize = payload.qtz;
-        p.midiOutCh = payload.mCh;
-        window.masterBPM = payload.bpm;
-        p.voices = payload.poly;
-        p.legato = payload.leg;
-
-        if (payload.stl === 0) p.stealMode = 'oldest';
-        else if (payload.stl === 1) p.stealMode = 'lowest';
-        else if (payload.stl === 2) p.stealMode = 'highest';
-        else if (payload.stl === 3) p.stealMode = 'env';
-        p.steal = p.stealMode;
-
-        const decodedBits = typeof window.decodeScaleBits === 'function' ? window.decodeScaleBits(payload.scl) : null;
-        if (decodedBits) {
-            p.activeScaleBits = decodedBits;
-        } else {
-            if (!Array.isArray(p.activeScaleBits) || p.activeScaleBits.length !== 12) {
-                p.activeScaleBits = new Array(12).fill(true);
+        window.isApplyingRemotePatch = true;
+        try {
+            // 1. Apply saved synth voice preset FIRST so hardware NVS bio parameters below take precedence
+            if (typeof payload.voice === 'string') {
+                const resolved = (feeds && typeof feeds.resolveRemoteVoicePatch === 'function')
+                    ? feeds.resolveRemoteVoicePatch({ preset: payload.voice, params: null }, chIdx)
+                    : null;
+                if (resolved) {
+                    if (typeof window.applyRemoteConfigSectionToChannel === 'function') {
+                        window.applyRemoteConfigSectionToChannel(chIdx, resolved, 'voice', resolved.patchName);
+                    } else if (feeds && typeof feeds._applySectionToChannel === 'function') {
+                        feeds._applySectionToChannel(chIdx, resolved, 'voice', resolved.patchName);
+                    }
+                }
             }
-            const sclNum = Number(payload.scl) || 0;
-            for (let i = 0; i < 12; i++) {
-                p.activeScaleBits[i] = (sclNum & (1 << i)) !== 0;
-            }
-        }
-        if (typeof window.detectScaleFromBits === 'function') {
-            const detected = window.detectScaleFromBits(p.activeScaleBits, p.scaleRoot);
-            p.scaleType = detected.scaleType;
-            p.scaleRoot = detected.scaleRoot;
-        }
 
-        window.synthChannels[chIdx].applyParams();
-        
-        if (payload.voice && typeof payload.voice === 'string') {
-			const feeds = window.bioListenerFeeds || window.bioquadFeeds;
-			const resolved = (feeds && typeof feeds.resolveRemoteVoicePatch === 'function')
-				? feeds.resolveRemoteVoicePatch({ preset: payload.voice, params: null }, chIdx)
-				: null;
-			if (resolved && typeof window.applyRemoteConfigSectionToChannel === 'function') {
-				window.applyRemoteConfigSectionToChannel(chIdx, resolved, 'voice', resolved.patchName);
-			}
-		}
+            // 2. Apply exact hardware NVS biodata & note-mapping parameters
+            const p = window.synthChannels[chIdx].params;
+            if (payload.thr !== undefined) p.threshold = Number(payload.thr);
+
+            if (p.threshold > (p.threshMax || 5.0)) {
+                p.threshMax = Math.ceil(p.threshold);
+                if (typeof window.setThresholdMax === 'function') window.setThresholdMax(chIdx, p.threshMax);
+            }
+
+            if (payload.win !== undefined) p.sampleSize = Number(payload.win);
+            if (payload.den !== undefined) p.density = Number(payload.den);
+            if (payload.nMin !== undefined) p.minNote = Number(payload.nMin);
+            if (payload.nMax !== undefined) p.maxNote = Number(payload.nMax);
+            if (payload.vMin !== undefined) p.velMin = Number(payload.vMin);
+            if (payload.vMax !== undefined) p.velMax = Number(payload.vMax);
+            if (payload.spr !== undefined) p.spread = Number(payload.spr);
+            if (payload.dur !== undefined) p.durMult = Number(payload.dur);
+            if (payload.qtz !== undefined) p.quantize = Number(payload.qtz);
+            if (payload.mCh !== undefined) p.midiOutCh = Number(payload.mCh);
+            if (payload.bpm !== undefined) window.masterBPM = Number(payload.bpm);
+            if (payload.poly !== undefined) p.voices = Number(payload.poly);
+            if (payload.leg !== undefined) p.legato = Number(payload.leg);
+
+            if (payload.stl === 0) p.stealMode = 'oldest';
+            else if (payload.stl === 1) p.stealMode = 'lowest';
+            else if (payload.stl === 2) p.stealMode = 'highest';
+            else if (payload.stl === 3) p.stealMode = 'env';
+            p.steal = p.stealMode;
+
+            if (payload.scl !== undefined) {
+                const decodedBits = typeof window.decodeScaleBits === 'function' ? window.decodeScaleBits(payload.scl) : null;
+                if (decodedBits) {
+                    p.activeScaleBits = decodedBits;
+                } else {
+                    if (!Array.isArray(p.activeScaleBits) || p.activeScaleBits.length !== 12) {
+                        p.activeScaleBits = new Array(12).fill(true);
+                    }
+                    const sclNum = Number(payload.scl) || 0;
+                    for (let i = 0; i < 12; i++) {
+                        p.activeScaleBits[i] = (sclNum & (1 << i)) !== 0;
+                    }
+                }
+                if (typeof window.detectScaleFromBits === 'function') {
+                    const detected = window.detectScaleFromBits(p.activeScaleBits, p.scaleRoot);
+                    p.scaleType = detected.scaleType;
+                    p.scaleRoot = detected.scaleRoot;
+                }
+            }
+
+            window.synthChannels[chIdx].applyParams();
+
+            // 3. Apply hardware Wiggly CC settings if present
+            if (payload.wiggle && typeof payload.wiggle === 'object' && feeds && typeof feeds.setChannelWiggleConfig === 'function') {
+                const wg = payload.wiggle;
+                feeds.setChannelWiggleConfig(chIdx, {
+                    enabled: Boolean(wg.en),
+                    cc: wg.cc !== undefined ? Number(wg.cc) : 74,
+                    range: wg.rng !== undefined ? Number(wg.rng) / 100 : 1.0,
+                    offset: wg.off !== undefined ? Number(wg.off) / 100 : 0.0,
+                    smooth: wg.sm !== undefined ? Number(wg.sm) / 100 : 0.5
+                }, { fromRemote: true, syncHardware: false });
+            }
+        } finally {
+            window.isApplyingRemotePatch = false;
+        }
 
         const miniT = document.getElementById(`ch-mini-thresh-${chIdx}`);
         const miniV = document.getElementById(`ch-val-thresh-${chIdx}`);
         const miniW = document.getElementById(`ch-window-${chIdx}`);
         const miniWV = document.getElementById(`ch-val-window-${chIdx}`);
-        if (miniT) miniT.value = p.threshold;
-        if (miniV) miniV.innerText = parseFloat(p.threshold).toFixed(2) + 'x';
-        if (miniW) miniW.value = p.sampleSize;
-        if (miniWV) miniWV.innerText = p.sampleSize;
+        const pNow = window.synthChannels[chIdx].params;
+        if (miniT) miniT.value = pNow.threshold;
+        if (miniV) miniV.innerText = parseFloat(pNow.threshold).toFixed(2) + 'x';
+        if (miniW) miniW.value = pNow.sampleSize;
+        if (miniWV) miniWV.innerText = pNow.sampleSize;
 
         if (window.hwNvsState) {
             window.hwNvsState.status = 'saved';
@@ -1047,8 +1092,16 @@ window.processBiodata = function(payload, source = 'ble') {
         if (typeof window.recordPerfParam === 'function') {
             window.recordPerfParam(0, 'master.bpm', window.masterBPM, true);
         }
-        if (chIdx === window.activeSynthIndex && typeof window.syncUI === 'function') {
-            window.syncUI();
+
+        // For single-channel Kit hardware, automatically focus CH 1 in the inspector if another channel was selected
+        const isSingleChHw = (payload.channels === 1 || payload.hwType === 'kit');
+        if (isSingleChHw && chIdx === 0 && window.activeSynthIndex !== 0 && typeof window.selectChannelInCurrentView === 'function') {
+            window.selectChannelInCurrentView(0);
+        }
+
+        if (chIdx === window.activeSynthIndex) {
+            if (typeof window.updateChannelPresetDropdowns === 'function') window.updateChannelPresetDropdowns();
+            if (typeof window.syncUI === 'function') window.syncUI();
             if (typeof window.syncPianoUI === 'function') window.syncPianoUI();
         }
     }
