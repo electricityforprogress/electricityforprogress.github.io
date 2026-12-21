@@ -880,7 +880,7 @@
         }
       } catch (e) {}
       if (password !== undefined) {
-		  this.brokerPass = String(pass);
+		  this.brokerPass = String(password);
 		  try { localStorage.setItem('biolistener_broker_pass', this.brokerPass); } catch (e) {}
        }
     }
