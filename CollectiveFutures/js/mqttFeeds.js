@@ -225,7 +225,7 @@
 
       this.brokerUrl = migrateStorageKey('biolistener_mqtt_url', 'bioquad_mqtt_url', BROKER_PRESETS.eforp);
       this.brokerUser = this.loadRoleUser(this.role);
-      this.brokerPass = this.loadRolePass(this.role);
+      this.brokerPass = localStorage.getItem('biolistener_broker_pass') || 'Password123';
       this.clientId = 'bl_' + Math.random().toString(36).slice(2, 10);
 
       this.ws = null;
@@ -362,7 +362,7 @@
 
       if (options.swapCredentials !== false) {
         this.brokerUser = this.loadRoleUser(normalized);
-        this.brokerPass = this.loadRolePass(normalized);
+        this.brokerPass = this.loadRolePass(normalized) || localStorage.getItem('biolistener_broker_pass') || 'Password123';
       }
 
       if (changed) {
@@ -879,6 +879,10 @@
           sessionStorage.setItem(`biolistener_mqtt_pass_${this.role}`, this.brokerPass);
         }
       } catch (e) {}
+      if (pass !== undefined) {
+		  this.brokerPass = String(pass);
+		  try { localStorage.setItem('biolistener_broker_pass', this.brokerPass); } catch (e) {}
+       }
     }
 
     switchBroker(newUrl, username, password) {
