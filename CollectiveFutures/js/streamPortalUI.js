@@ -363,6 +363,7 @@
   };
 
   // --- 2. INLINE WORKSPACE CARD CONTROLS (FILE & STREAM) ---
+
   function openPortalModal() {
     window.openFileDetailsPanel();
   }
@@ -377,8 +378,22 @@
     window.toggleFileDetailsPanel();
   };
 
+ let didAutoConnectStream = false;
+
   window.openFeedsModal = function () {
     isFeedsModalOpen = true;
+    const mgr = getFeedsMgr();
+    const shouldAutoConnect = Boolean(
+      mgr && !didAutoConnectStream && !mgr.isConnected && !mgr.isConnecting
+    );
+
+    if (shouldAutoConnect) {
+      didAutoConnectStream = true;
+      if (mgr.role !== 'listener') {
+        mgr.setRole('listener', { reconnect: false });
+      }
+    }
+
     const modal = $('feeds-portal-modal');
     const feedsBtn = $('btn-open-feeds');
     if (feedsBtn) feedsBtn.classList.add('is-active');
@@ -386,6 +401,22 @@
       modal.classList.remove('ui-hidden');
       modal.style.display = 'flex';
       renderFeedsModal(true);
+    }
+
+    const passInp = $('mqtt-broker-pass-input');
+    if (passInp && !passInp.value && mgr) {
+      passInp.value = mgr.brokerPass || 'Password123';
+    }
+
+    if (shouldAutoConnect) {
+      const inp = $('mqtt-broker-url-input');
+      const userInp = $('mqtt-broker-user-input');
+      const url = inp ? inp.value.trim() : (mgr.brokerUrl || '');
+      const uVal = userInp ? userInp.value.trim() : (mgr.brokerUser || 'biolistener');
+      const pVal = passInp ? passInp.value : (mgr.brokerPass || 'Password123');
+      if (url) {
+        mgr.connectBroker(url, uVal, pVal);
+      }
     }
   };
 
