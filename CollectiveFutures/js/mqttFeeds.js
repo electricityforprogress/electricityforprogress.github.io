@@ -1387,7 +1387,7 @@
             senderId: this.clientId,
             ts: Date.now(),
             online: false
-          }, false);
+          }, true);
         }
         const isRouted = this.channelRoutes.some(r => r && r.feedId === this.publishFeedId);
         if (!isRouted) {
@@ -1425,7 +1425,7 @@
         ts: Date.now(),
         online: true
       };
-      this.publishMqtt(`${MQTT_ROOT}/${this.publishNamespace}/${this.publishFeedId}/meta`, meta, false);
+      this.publishMqtt(`${MQTT_ROOT}/${this.publishNamespace}/${this.publishFeedId}/meta`, meta, true);
     }
 
     broadcastTelemetryEvent(payload) {
