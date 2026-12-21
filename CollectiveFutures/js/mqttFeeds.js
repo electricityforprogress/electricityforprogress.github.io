@@ -879,7 +879,7 @@
           sessionStorage.setItem(`biolistener_mqtt_pass_${this.role}`, this.brokerPass);
         }
       } catch (e) {}
-      if (pass !== undefined) {
+      if (password !== undefined) {
 		  this.brokerPass = String(pass);
 		  try { localStorage.setItem('biolistener_broker_pass', this.brokerPass); } catch (e) {}
        }
