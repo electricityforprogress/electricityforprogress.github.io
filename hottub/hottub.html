@@ -21,7 +21,7 @@
   .wrap { max-width:480px; margin:0 auto; display:grid; gap:12px; }
   .bar { display:flex; justify-content:space-between; align-items:center; gap:8px; }
   h1 { margin:0; font-size:15px; letter-spacing:0.12em; text-transform:uppercase; }
-  .pills { display:flex; gap:6px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+  .pills { display:flex; gap:6px; align-items:center; }
   .pill {
     display:inline-flex; align-items:center; padding:3px 10px; border-radius:999px;
     font-size:11px; letter-spacing:0.06em; text-transform:uppercase;
@@ -31,7 +31,6 @@
   .pill.warn { color:var(--amber); border-color:#573c0d; background:#261a06; }
   .pill.err  { color:var(--red);   border-color:#5c1e1e; background:#290d0d; }
   .pill.hot  { color:var(--amber); border-color:#784d0e; background:#2b1c06; }
-  .pill.cool { color:var(--cyan);  border-color:#154b66; background:#0b2230; }
 
   .card {
     background:var(--panel); border:1px solid var(--line);
@@ -40,43 +39,161 @@
   .hero { display:grid; justify-items:center; gap:10px; padding-top:6px; }
   .hottub-svg { width:100%; max-width:280px; height:auto; display:block; }
 
-  /* --- Cedar Tub Animations --- */
-  .hottub-svg #tub-steam { opacity:0; transition:opacity 0.6s ease; }
-  .hottub-svg #tub-steam path { transform-box:fill-box; transform-origin:center; }
-  .hottub-svg .ripple { opacity:0.32; transition:opacity 0.4s ease; }
-  .hottub-svg .ripple path { transform-box:fill-box; transform-origin:center; }
-  .hottub-svg #water-surface { transition:filter 0.5s ease; }
+  /* --- Smooth Cedar Tub Animations --- */
+  .hottub-svg #tub-steam {
+    fill:none; stroke:#cbd5e1; stroke-width:3; stroke-linecap:round;
+    opacity:0; transition:opacity 0.8s ease;
+  }
+  .hottub-svg #tub-steam path {
+    opacity:0;
+    will-change:transform, opacity;
+  }
+  .hottub-svg.is-heating #tub-steam { opacity:0.88; }
+  .hottub-svg.is-heating #tub-steam path {
+    animation:steamDrift 3.6s ease-in-out infinite;
+  }
+  .hottub-svg.is-heating #tub-steam path:nth-child(2) { animation-delay:-0.9s; }
+  .hottub-svg.is-heating #tub-steam path:nth-child(3) { animation-delay:-1.8s; }
+  .hottub-svg.is-heating #tub-steam path:nth-child(4) { animation-delay:-2.7s; }
 
-  .hottub-svg.light-on #water-surface {
-    filter:brightness(1.28) drop-shadow(0 0 10px rgba(99,215,238,0.85));
+  @keyframes steamDrift {
+    0%   { opacity:0;    transform:translate(0px, 7px); }
+    22%  { opacity:0.75; transform:translate(-1.8px, 2px); }
+    50%  { opacity:0.85; transform:translate(1.2px, -4px); }
+    78%  { opacity:0.5;  transform:translate(-1.4px, -10px); }
+    100% { opacity:0;    transform:translate(0.5px, -15px); }
   }
 
-  .hottub-svg.is-heating #tub-steam { opacity:0.9; }
-  .hottub-svg.is-heating #tub-steam path { animation:steamRise 2.4s ease-in-out infinite; }
-  .hottub-svg.is-heating #tub-steam path:nth-child(2) { animation-delay:0.8s; }
-  .hottub-svg.is-heating #tub-steam path:nth-child(3) { animation-delay:1.6s; }
-  @keyframes steamRise {
-    0%   { opacity:0;   transform:translate(0px,8px) scaleY(0.85); }
-    30%  { opacity:0.9; transform:translate(-2px,0px) scaleY(1); }
-    70%  { opacity:0.7; transform:translate(2px,-8px) scaleY(1.05); }
-    100% { opacity:0;   transform:translate(0px,-16px) scaleY(1.1); }
+  /* Water surface & current rings (pathLength=100 ensures seamless loop wrap) */
+  .hottub-svg .water-surface {
+    transform-box:fill-box;
+    transform-origin:50% 50%;
+    will-change:transform;
+  }
+  .hottub-svg .ripple-ring {
+    fill:none;
+    stroke:#9beeff;
+    stroke-linecap:round;
+    opacity:0.22;
+    stroke-dasharray:26 24; /* sum = 50 -> exact half of pathLength=100 */
+    transition:opacity 0.5s ease, stroke 0.4s ease, stroke-width 0.4s ease;
+    will-change:stroke-dashoffset;
+  }
+  .hottub-svg .ripple-inner {
+    stroke-dasharray:20 30; /* sum = 50 -> exact half of pathLength=100 */
+  }
+  .hottub-svg .ripple-core {
+    stroke-dasharray:34 66; /* sum = 100 -> exact match to pathLength=100 */
+    opacity:0.16;
   }
 
-  .hottub-svg.is-filtering .ripple { opacity:0.65; }
-  .hottub-svg.is-filtering .ripple path { stroke-dasharray:26 12; animation:jetChurn 2.6s linear infinite; }
-
-  .hottub-svg.jets-low .ripple, .hottub-svg.jets-high .ripple { opacity:0.95; }
-  .hottub-svg.jets-low .ripple path { stroke-dasharray:24 10; animation:jetChurn 1.5s linear infinite; }
-  .hottub-svg.jets-high .ripple path {
-    stroke:#d8f8ff; stroke-width:2.8; stroke-dasharray:18 8;
-    animation:jetChurn 0.55s linear infinite;
+  /* 1. Circulation (calm, slow laminar glide) */
+  .hottub-svg.is-circ .ripple-ring {
+    opacity:0.48;
+    animation:swirlCw 5.5s linear infinite;
   }
-  .hottub-svg.jets-low .ripple path:nth-child(even),
-  .hottub-svg.jets-high .ripple path:nth-child(even) { animation-direction:reverse; }
-  @keyframes jetChurn {
-    0%   { stroke-dashoffset:0;  transform:translateY(0px); }
-    50%  { stroke-dashoffset:26; transform:translateY(-1.5px); }
-    100% { stroke-dashoffset:52; transform:translateY(0px); }
+  .hottub-svg.is-circ .ripple-inner {
+    animation:swirlCcw 6.5s linear infinite;
+  }
+
+  /* 2. Jets Low (smooth glassy vortex swirl + gentle surface swell) */
+  .hottub-svg.jets-low .water-surface {
+    animation:waterSwellLow 3.4s ease-in-out infinite;
+  }
+  .hottub-svg.jets-low .ripple-ring {
+    opacity:0.78;
+    stroke:#b6f4ff;
+    stroke-width:2.1;
+    stroke-dasharray:28 22; /* sum = 50 */
+    animation:swirlCw 2.4s linear infinite;
+  }
+  .hottub-svg.jets-low .ripple-inner {
+    opacity:0.72;
+    stroke-dasharray:22 28; /* sum = 50 */
+    animation:swirlCcw 3.0s linear infinite;
+  }
+  .hottub-svg.jets-low .ripple-core {
+    opacity:0.6;
+    animation:swirlCw 3.6s linear infinite;
+  }
+
+  /* 3. Jets High (fast aerated whitewater chop + rising bubbles) */
+  .hottub-svg.jets-high .water-surface {
+    animation:waterSwellHigh 0.9s ease-in-out infinite;
+  }
+  .hottub-svg.jets-high .ripple-ring {
+    opacity:0.95;
+    stroke:#e8fcff;
+    stroke-width:2.6;
+    stroke-dasharray:13 12; /* sum = 25 -> exact quarter of pathLength=100 */
+    animation:swirlCw 0.75s linear infinite;
+  }
+  .hottub-svg.jets-high .ripple-inner {
+    opacity:0.92;
+    stroke:#ffffff;
+    stroke-width:2.4;
+    stroke-dasharray:11 14; /* sum = 25 */
+    animation:swirlCcw 0.65s linear infinite;
+  }
+  .hottub-svg.jets-high .ripple-core {
+    opacity:0.88;
+    stroke:#ffffff;
+    stroke-dasharray:10 15; /* sum = 25 */
+    animation:swirlCw 0.55s linear infinite;
+  }
+
+  @keyframes swirlCw {
+    from { stroke-dashoffset:0; }
+    to   { stroke-dashoffset:-100; }
+  }
+  @keyframes swirlCcw {
+    from { stroke-dashoffset:0; }
+    to   { stroke-dashoffset:100; }
+  }
+  @keyframes waterSwellLow {
+    0%, 100% { transform:scale(1, 1); }
+    50%      { transform:scale(1.015, 1.028); }
+  }
+  @keyframes waterSwellHigh {
+    0%, 100% { transform:scale(1, 1) translateY(0px); }
+    50%      { transform:scale(1.024, 1.042) translateY(-0.7px); }
+  }
+
+  /* Effervescent bubbles (visible on Jets High) */
+  .hottub-svg .bubbles {
+    opacity:0;
+    transition:opacity 0.35s ease;
+  }
+  .hottub-svg.jets-high .bubbles {
+    opacity:1;
+  }
+  .hottub-svg .bubble {
+    fill:#f0fdff;
+    stroke:#7dd3fc;
+    stroke-width:0.8;
+    opacity:0;
+    transform-box:fill-box;
+    transform-origin:50% 50%;
+    will-change:transform, opacity;
+  }
+  .hottub-svg.jets-high .bubble {
+    animation:bubbleBoil 1.15s ease-out infinite;
+  }
+  .hottub-svg.jets-high .bubble:nth-child(2)  { animation-delay:-0.15s; animation-duration:1.05s; }
+  .hottub-svg.jets-high .bubble:nth-child(3)  { animation-delay:-0.32s; animation-duration:1.25s; }
+  .hottub-svg.jets-high .bubble:nth-child(4)  { animation-delay:-0.48s; animation-duration:0.95s; }
+  .hottub-svg.jets-high .bubble:nth-child(5)  { animation-delay:-0.63s; animation-duration:1.2s; }
+  .hottub-svg.jets-high .bubble:nth-child(6)  { animation-delay:-0.78s; animation-duration:1.0s; }
+  .hottub-svg.jets-high .bubble:nth-child(7)  { animation-delay:-0.91s; animation-duration:1.3s; }
+  .hottub-svg.jets-high .bubble:nth-child(8)  { animation-delay:-0.24s; animation-duration:1.1s; }
+  .hottub-svg.jets-high .bubble:nth-child(9)  { animation-delay:-0.56s; animation-duration:0.92s; }
+  .hottub-svg.jets-high .bubble:nth-child(10) { animation-delay:-0.84s; animation-duration:1.18s; }
+
+  @keyframes bubbleBoil {
+    0%   { opacity:0;    transform:translateY(2px) scale(0.45); }
+    25%  { opacity:0.95; transform:translateY(-2px) scale(0.95); }
+    75%  { opacity:0.8;  transform:translateY(-7px) scale(1.2); }
+    100% { opacity:0;    transform:translateY(-11px) scale(0.7); }
   }
 
   .readout {
@@ -84,7 +201,6 @@
     background:var(--well); border:1px solid var(--line); border-radius:10px; padding:12px 14px;
   }
   .lbl { color:var(--muted); font-size:10px; letter-spacing:0.12em; text-transform:uppercase; }
-  .sub-lbl { color:var(--muted); font-size:10px; margin-top:3px; }
   .temp-now {
     font-size:46px; font-weight:700; line-height:1; letter-spacing:-0.02em;
     font-variant-numeric:tabular-nums; color:#f8fafc;
@@ -106,18 +222,9 @@
   .step-btn { width:44px; height:44px; font-size:22px; font-weight:700; }
   .step-btn:hover:not(:disabled) { border-color:var(--cyan); }
 
-  /* Jets 1 3-state selector */
-  .seg-wrap { display:grid; gap:6px; }
-  .seg { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
-  .seg button {
-    padding:10px 6px; font-size:12px; font-weight:700;
-    letter-spacing:0.08em; text-transform:uppercase;
-  }
-  .seg button.active { border-color:var(--cyan); background:#0f2636; color:var(--cyan); }
-
   .controls { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
   .ctrl {
-    display:grid; gap:5px; justify-items:center; padding:12px 6px;
+    display:grid; gap:6px; justify-items:center; padding:13px 6px;
     font-size:12px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase;
   }
   .ctrl .state { font-size:11px; font-weight:400; color:var(--muted); }
@@ -133,7 +240,6 @@
   details { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:11px 14px; }
   summary { cursor:pointer; font-size:11px; color:var(--muted); letter-spacing:0.1em; text-transform:uppercase; }
   .drawer { margin-top:12px; display:grid; gap:10px; }
-  .f-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .field { display:grid; gap:4px; }
   .field label { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:0.1em; }
   .field input {
@@ -141,11 +247,6 @@
     background:var(--well); color:var(--text); font:inherit; font-size:13px;
   }
   .field input:focus { outline:none; border-color:var(--cyan); }
-  .f-card {
-    background:var(--well); border:1px solid var(--line);
-    border-radius:10px; padding:10px; display:grid; gap:8px;
-  }
-  .f-head { display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:700; text-transform:uppercase; }
   .btns { display:flex; gap:8px; flex-wrap:wrap; }
   .mini-btn { padding:7px 12px; font-size:11px; border-radius:8px; text-transform:uppercase; letter-spacing:0.06em; }
   .mini-btn.primary { border-color:var(--cyan); background:#0f2636; color:var(--cyan); }
@@ -158,7 +259,6 @@
   <div class="bar">
     <h1>Cedar Tub</h1>
     <div class="pills">
-      <span id="fltPill" class="pill hidden">FILTER</span>
       <span id="heatPill" class="pill">IDLE</span>
       <span id="tubPill" class="pill warn">OFFLINE</span>
     </div>
@@ -197,13 +297,12 @@
       <style>
         .line { stroke:#5c3014; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
         .grain { stroke:#783e18; stroke-width:1.3; stroke-linecap:round; opacity:0.65; fill:none; }
-        .steam { fill:none; stroke:#b8c2c7; stroke-width:3.5; stroke-linecap:round; opacity:0.85; }
-        .ripple { fill:none; stroke:#a8effc; stroke-width:2.2; stroke-linecap:round; opacity:0.8; }
       </style>
-      <g id="tub-steam" class="steam">
-        <path d="M 156 60 Q 150 51 156 43 T 156 28"/>
-        <path d="M 175 56 Q 182 46 175 37 T 175 20"/>
-        <path d="M 194 60 Q 200 51 194 43 T 194 28"/>
+      <g id="tub-steam">
+        <path d="M 150 64 Q 145 54 150 45 T 150 28"/>
+        <path d="M 167 59 Q 173 48 167 38 T 167 20"/>
+        <path d="M 184 59 Q 178 48 184 38 T 184 20"/>
+        <path d="M 200 64 Q 205 54 200 45 T 200 28"/>
       </g>
       <g id="surround-left" class="line">
         <path d="M 34 108 L 66 128 L 66 224 L 34 202 Z" fill="url(#woodSide)"/>
@@ -225,13 +324,21 @@
         <g id="tub-water" clip-path="url(#tubInside)">
           <rect x="90" y="70" width="170" height="65" fill="#b86832"/>
           <path class="grain" d="M 115 72 L 115 104 M 138 70 L 138 102 M 162 70 L 162 100 M 188 70 L 188 100 M 212 70 L 212 102 M 235 72 L 235 104"/>
-          <ellipse id="water-surface" cx="175" cy="113" rx="82" ry="27" fill="url(#waterGrad)" stroke="#1b7d99" stroke-width="1.5"/>
-          <g class="ripple">
-            <path d="M 122 110 A 56 17 0 0 1 154 96"/>
-            <path d="M 164 94 A 56 17 0 0 1 196 95"/>
-            <path d="M 206 98 A 56 17 0 0 1 228 112"/>
-            <path d="M 140 116 A 38 11 0 0 0 170 123"/>
-            <path d="M 186 123 A 38 11 0 0 0 214 114"/>
+          <ellipse class="water-surface" cx="175" cy="113" rx="82" ry="27" fill="url(#waterGrad)" stroke="#1b7d99" stroke-width="1.5"/>
+          <ellipse class="ripple-ring ripple-outer" cx="175" cy="112" rx="64" ry="19" stroke-width="1.9" pathLength="100"/>
+          <ellipse class="ripple-ring ripple-inner" cx="175" cy="112" rx="44" ry="13" stroke-width="1.7" pathLength="100"/>
+          <ellipse class="ripple-ring ripple-core"  cx="175" cy="112" rx="23" ry="6.5" stroke-width="1.5" pathLength="100"/>
+          <g class="bubbles">
+            <circle class="bubble" cx="126" cy="113" r="2.2"/>
+            <circle class="bubble" cx="141" cy="105" r="1.8"/>
+            <circle class="bubble" cx="155" cy="119" r="2.4"/>
+            <circle class="bubble" cx="168" cy="102" r="1.9"/>
+            <circle class="bubble" cx="176" cy="115" r="2.5"/>
+            <circle class="bubble" cx="189" cy="104" r="2.0"/>
+            <circle class="bubble" cx="203" cy="118" r="2.3"/>
+            <circle class="bubble" cx="218" cy="109" r="1.8"/>
+            <circle class="bubble" cx="148" cy="112" r="1.6"/>
+            <circle class="bubble" cx="196" cy="111" r="1.7"/>
           </g>
         </g>
         <ellipse class="line" cx="175" cy="102" rx="82" ry="29" fill="none"/>
@@ -262,21 +369,17 @@
           <div id="setTemp" class="set-val">--</div>
           <button class="step-btn" onclick="stepTemp(1)" disabled>+</button>
         </div>
-        <div id="rangeBounds" class="sub-lbl">Range --</div>
       </div>
     </div>
   </div>
 
-  <div class="card seg-wrap">
-    <div class="lbl">Jets</div>
-    <div class="seg">
-      <button id="jet0" class="jet-btn" onclick="sendCmd({action:'pump',level:0})" disabled>Off</button>
-      <button id="jet1" class="jet-btn" onclick="sendCmd({action:'pump',level:1})" disabled>Low</button>
-      <button id="jet2" class="jet-btn" onclick="sendCmd({action:'pump',level:2})" disabled>High</button>
-    </div>
-  </div>
-
   <div class="controls">
+    <button id="btnP1" class="ctrl" onclick="sendCmd({action:'toggle',code:4})" disabled>
+      <span>Jets 1</span><span id="stP1" class="state">--</span>
+    </button>
+    <button id="btnP2" class="ctrl" onclick="sendCmd({action:'toggle',code:5})" disabled>
+      <span>Jets 2</span><span id="stP2" class="state">--</span>
+    </button>
     <button id="btnLight" class="ctrl" onclick="sendCmd({action:'toggle',code:17})" disabled>
       <span>Light</span><span id="stLight" class="state">--</span>
     </button>
@@ -289,47 +392,12 @@
     <button id="btnClock" class="ctrl" onclick="syncClock()" disabled>
       <span>Clock</span><span id="stClock" class="state">--:--</span>
     </button>
-    <button id="btnHold" class="ctrl" onclick="sendCmd({action:'toggle',code:60})" disabled>
-      <span>Hold</span><span id="stHold" class="state">--</span>
-    </button>
-    <button id="btnP2" class="ctrl" onclick="sendCmd({action:'toggle',code:5})" disabled>
-      <span>Aux</span><span id="stP2" class="state">--</span>
-    </button>
   </div>
 
   <div class="meta">
     <span id="sysLine">MQTT: disconnected</span>
     <span id="ageLine">--</span>
   </div>
-
-  <details id="filterDrawer">
-    <summary>Filters</summary>
-    <div class="drawer">
-      <div class="f-card">
-        <div class="f-head"><span>Filter 1</span><span id="f1State" style="color:var(--muted);font-weight:400">--</span></div>
-        <div class="f-grid">
-          <div class="field"><label for="f1Start">Start</label><input id="f1Start" type="time" value="20:00"></div>
-          <div class="field"><label for="f1Dur">Duration (HH:MM)</label><input id="f1Dur" type="time" value="02:00"></div>
-        </div>
-      </div>
-      <div class="f-card">
-        <div class="f-head">
-          <span>Filter 2</span>
-          <label style="display:flex;align-items:center;gap:6px;font-weight:400;cursor:pointer">
-            <input id="f2En" type="checkbox"> Enable
-          </label>
-        </div>
-        <div class="f-grid">
-          <div class="field"><label for="f2Start">Start</label><input id="f2Start" type="time" value="08:00"></div>
-          <div class="field"><label for="f2Dur">Duration (HH:MM)</label><input id="f2Dur" type="time" value="02:00"></div>
-        </div>
-      </div>
-      <div class="btns">
-        <button class="mini-btn primary" onclick="saveFilters()">Save</button>
-        <button class="mini-btn" onclick="sendCmd({action:'syncfilters'})">Read</button>
-      </div>
-    </div>
-  </details>
 
   <details id="sysDrawer">
     <summary>System</summary>
@@ -385,7 +453,6 @@ let lastData    = null;
 let lastRxMs    = 0;
 let pendingTemp = null;
 let tempTimer   = null;
-let filtersHydrated = false;
 
 function loadCfg() {
   try {
@@ -414,15 +481,8 @@ function fmtTemp(v, c) {
   return v.toFixed(c ? 1 : 0) + (c ? '°C' : '°F');
 }
 
-function pad2(n) { return String(n || 0).padStart(2, '0'); }
-
-function parseHM(val) {
-  const parts = (val || '00:00').split(':');
-  return [parseInt(parts[0], 10) || 0, parseInt(parts[1], 10) || 0];
-}
-
 function setControlsEnabled(en) {
-  document.querySelectorAll('.ctrl, .step-btn, .jet-btn').forEach(b => b.disabled = !en);
+  document.querySelectorAll('.ctrl, .step-btn').forEach(b => b.disabled = !en);
 }
 
 function sendCmd(obj) {
@@ -436,7 +496,7 @@ function stepTemp(dir) {
   const c = s.isCelsius;
   const step = c ? 0.5 : 1.0;
   const minT = c ? (s.highRange ? 26.5 : 10.0) : (s.highRange ? 80 : 50);
-  const maxT = c ? (s.highRange ? 40.0 : 26.5) : (s.highRange ? 104 : 80);
+  const maxT = c ? (s.highRange ? 40.0 : 37.0) : (s.highRange ? 104 : 99);
 
   if (pendingTemp === null) pendingTemp = s.setTemp;
   pendingTemp = Math.min(maxT, Math.max(minT, +(pendingTemp + dir * step).toFixed(1)));
@@ -461,16 +521,6 @@ function syncClock() {
   sendCmd({action:'time', h:now.getHours(), m:now.getMinutes()});
 }
 
-function saveFilters() {
-  const [f1H, f1M]   = parseHM(document.getElementById('f1Start').value);
-  const [f1dH, f1dM] = parseHM(document.getElementById('f1Dur').value);
-  const [f2H, f2M]   = parseHM(document.getElementById('f2Start').value);
-  const [f2dH, f2dM] = parseHM(document.getElementById('f2Dur').value);
-  const f2En = document.getElementById('f2En').checked ? 1 : 0;
-  filtersHydrated = false;
-  sendCmd({action:'filter', f1H, f1M, f1dH, f1dM, f2En, f2H, f2M, f2dH, f2dM});
-}
-
 function toggleTx() {
   if (!lastData) return;
   sendCmd({action:'tx', en:lastData.txEnabled ? 0 : 1});
@@ -484,7 +534,6 @@ function rebootTub() {
 function render() {
   const tp = document.getElementById('tubPill');
   const hp = document.getElementById('heatPill');
-  const fp = document.getElementById('fltPill');
 
   if (!brokerUp) {
     tp.textContent = 'BROKER OFF'; tp.className = 'pill err';
@@ -516,32 +565,16 @@ function render() {
     document.getElementById('setTemp').textContent = s.valid ? fmtTemp(s.setTemp, c) : '--';
   }
 
-  const bounds = c ? (s.highRange ? '26.5-40°C' : '10-26.5°C') : (s.highRange ? '80-104°F' : '50-80°F');
-  document.getElementById('rangeBounds').textContent = s.valid ? `${s.highRange ? 'High' : 'Low'} ${bounds}` : 'Range --';
-
   hp.textContent = s.valid ? (s.heating ? 'HEATING' : 'IDLE') : 'IDLE';
   hp.className   = s.heating ? 'pill hot' : 'pill';
-
-  const fm = s.filterMode || 0;
-  fp.classList.toggle('hidden', fm === 0);
-  if (fm > 0) {
-    fp.textContent = fm === 1 ? 'F1 RUN' : (fm === 2 ? 'F2 RUN' : 'F1/F2 RUN');
-    fp.className   = 'pill cool';
-  }
 
   // Animate Cedar Tub SVG
   const svg = document.getElementById('tubSvg');
   const jetLvl = Math.max(s.pump1 || 0, s.pump2 || 0);
-  svg.classList.toggle('is-heating',   !!s.heating && tubOnline);
-  svg.classList.toggle('is-filtering', fm > 0 && jetLvl === 0 && tubOnline);
-  svg.classList.toggle('jets-low',     jetLvl === 1 && tubOnline);
-  svg.classList.toggle('jets-high',    jetLvl >= 2 && tubOnline);
-  svg.classList.toggle('light-on',     !!s.light1 && tubOnline);
-
-  // Jets 1 segmented selector
-  for (let i = 0; i <= 2; i++) {
-    document.getElementById('jet' + i).classList.toggle('active', s.valid && s.pump1 === i);
-  }
+  svg.classList.toggle('is-heating', !!s.heating && tubOnline);
+  svg.classList.toggle('is-circ',    !!s.circPump && jetLvl === 0 && tubOnline);
+  svg.classList.toggle('jets-low',   jetLvl === 1 && tubOnline);
+  svg.classList.toggle('jets-high',  jetLvl >= 2 && tubOnline);
 
   const setBtn = (id, stId, txt, cls) => {
     const b = document.getElementById(id);
@@ -549,29 +582,20 @@ function render() {
     if (cls) b.classList.add(cls);
     document.getElementById(stId).textContent = txt;
   };
+  setBtn('btnP1', 'stP1', s.valid ? pNames[s.pump1] : '--', s.pump1 > 0 ? 'active' : '');
+  setBtn('btnP2', 'stP2', s.valid ? pNames[s.pump2] : '--', s.pump2 > 0 ? 'active' : '');
   setBtn('btnLight', 'stLight', s.valid ? (s.light1 ? 'On' : 'Off') : '--', s.light1 ? 'warm' : '');
-  setBtn('btnMode',  'stMode',  s.valid ? (hmNames[s.heatMode] || s.heatMode) : '--', s.heatMode === 0 ? 'warm' : '');
+  setBtn('btnMode', 'stMode', s.valid ? (hmNames[s.heatMode] || s.heatMode) : '--', s.heatMode === 0 ? 'warm' : '');
   setBtn('btnRange', 'stRange', s.valid ? (s.highRange ? 'High' : 'Low') : '--', s.highRange ? 'warm' : '');
-  setBtn('btnHold',  'stHold',  s.valid ? (s.hold ? 'Active' : 'Off') : '--', s.hold ? 'active' : '');
-  setBtn('btnP2',    'stP2',    s.valid ? pNames[s.pump2] : '--', s.pump2 > 0 ? 'active' : '');
-  document.getElementById('stClock').textContent = s.valid ? `${pad2(s.hour)}:${pad2(s.minute)}` : '--:--';
 
-  // Hydrate Filter 1 & Filter 2 inputs once synced (unless drawer is actively open & edited)
-  const f = d.filters;
-  if (f && f.valid && (!filtersHydrated || !document.getElementById('filterDrawer').open)) {
-    document.getElementById('f1Start').value = `${pad2(f.f1H)}:${pad2(f.f1M)}`;
-    document.getElementById('f1Dur').value   = `${pad2(f.f1dH)}:${pad2(f.f1dM)}`;
-    document.getElementById('f2En').checked  = !!f.f2En;
-    document.getElementById('f2Start').value = `${pad2(f.f2H)}:${pad2(f.f2M)}`;
-    document.getElementById('f2Dur').value   = `${pad2(f.f2dH)}:${pad2(f.f2dM)}`;
-    document.getElementById('f1State').textContent = 'Synced';
-    filtersHydrated = true;
-  }
+  const hh = String(s.hour).padStart(2,'0');
+  const mm = String(s.minute).padStart(2,'0');
+  document.getElementById('stClock').textContent = s.valid ? `${hh}:${mm}` : '--:--';
 
   document.getElementById('sysLine').textContent = `${d.fw} | ${d.rssi} dBm | ${d.ip}`;
   document.getElementById('btnTx').textContent   = d.txEnabled ? 'Mute TX' : 'Arm TX';
   document.getElementById('diagText').textContent =
-    `SSID: ${d.ssid || '--'} | Valid: ${d.bus.validFrames} | CRC: ${d.bus.crcErrors} | TX: ${d.bus.txCmd} | Up: ${d.uptimeSec}s`;
+    `Valid: ${d.bus.validFrames} | CRC Err: ${d.bus.crcErrors} | TX Cmd: ${d.bus.txCmd} | NTS: ${d.bus.txNts} | Up: ${d.uptimeSec}s`;
 
   const ota = document.getElementById('otaLink');
   if (d.ip && d.ip !== '0.0.0.0') {
@@ -618,9 +642,9 @@ function connectBroker() {
     render();
   });
 
-  client.on('close',   () => { brokerUp = false; render(); });
+  client.on('close', () => { brokerUp = false; render(); });
   client.on('offline', () => { brokerUp = false; render(); });
-  client.on('error',   (err) => { showErr(err.message || 'Connection error'); });
+  client.on('error', (err) => { showErr(err.message || 'Connection error'); });
 
   client.on('message', (topic, payload) => {
     const str = payload.toString();
