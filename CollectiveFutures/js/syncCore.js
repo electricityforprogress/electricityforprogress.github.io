@@ -1788,6 +1788,13 @@
     const opts = options || {};
     const out = { cmd: 'set' };
 
+    if (opts.ch !== undefined && opts.ch !== null) {
+      const chNum = parseInt(opts.ch, 10);
+      if (!isNaN(chNum)) {
+        out.ch = Math.max(0, Math.min(3, chNum));
+      }
+    }
+
     if (opts.bio && typeof opts.bio === 'object') {
       const b = opts.bio;
       if (b.threshold !== undefined && isFinite(Number(b.threshold))) out.th = roundCompact(Math.max(1.0, Math.min(10.0, Number(b.threshold))), 2, 2.0);

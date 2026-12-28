@@ -552,7 +552,8 @@
       const sendWiggle = options.wiggle !== undefined ? Boolean(options.wiggle) : true;
       const saveNow = Boolean(options.save);
 
-      const buildOpts = { save: saveNow };
+      const remoteCh = Math.max(0, Math.min(3, parseInt(route.remoteCh, 10) || 0));
+      const buildOpts = { ch: remoteCh, save: saveNow };
       if (sendBio) {
         buildOpts.bio = Object.assign({}, sc.params, {
           bpm: window.masterBPM !== undefined ? window.masterBPM : 120
@@ -569,7 +570,7 @@
 
       const payload = (Core && typeof Core.buildRemoteCtrlSetPayload === 'function')
         ? Core.buildRemoteCtrlSetPayload(buildOpts)
-        : { cmd: 'set' };
+        : { cmd: 'set', ch: remoteCh };
 
       // Keep local echo guard active while the Kit processes and republishes retained /config
       this.artistEditEchoUntil[localCh] = Date.now() + 1400;
