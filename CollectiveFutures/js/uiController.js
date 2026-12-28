@@ -1613,72 +1613,34 @@ function clearActiveChannelPresetOverrides() {
 function loadPresetsFromStorage() {
     window.isBootstrappingPresets = true;
     try {
-    let storedPresets = {};
-    try {
-        const stored = localStorage.getItem('biodataPresets');
-        if (stored) storedPresets = JSON.parse(stored) || {};
-    } catch(e) { console.error("Error loading presets", e); }
-
-    const hasStoredAmbientOrchid = Boolean(storedPresets && Object.prototype.hasOwnProperty.call(storedPresets, 'Ambient Orchid'));
-    globalPresets = { ...storedPresets };
-
-    Object.keys(globalPresets).forEach(key => {
-        globalPresets[key] = normalizePresetEntry(globalPresets[key]);
-    });
-    
-    if (window.FACTORY_PRESETS) {
-        Object.keys(window.FACTORY_PRESETS).forEach(key => {
-            if (!globalPresets[key]) globalPresets[key] = normalizePresetEntry(JSON.parse(JSON.stringify(window.FACTORY_PRESETS[key])));
-        });
-    }
-    
-    updatePresetDropdown();
-
-    let storedChannelPresets = {};
-    try {
-        const storedCh = localStorage.getItem('biodataChannelPresets');
-        if (storedCh) storedChannelPresets = JSON.parse(storedCh) || {};
-    } catch(e) {}
-    
-    if (typeof loadChannelPresetsFromStorage === 'function') {
-        loadChannelPresetsFromStorage(); 
-    }
-
-    // If Ambient Orchid is still using its factory composite and the user saved custom scales
-    // onto any of the default channel patches (Deep Sub Drone, Soft Plucks, etc.), reflect those
-    // saved channel patches on initial load.
-    if (!hasStoredAmbientOrchid && globalPresets["Ambient Orchid"] && Array.isArray(globalPresets["Ambient Orchid"].channels)) {
-        globalPresets["Ambient Orchid"].channels = globalPresets["Ambient Orchid"].channels.map(chParams => {
-            const patchName = chParams && chParams.savedPatchName;
-            if (patchName && Object.prototype.hasOwnProperty.call(storedChannelPresets, patchName) && globalChannelPresets[patchName] && globalChannelPresets[patchName].params) {
-                const updated = hydrateLoadedChannelParams(globalChannelPresets[patchName].params);
-                updated.savedPatchName = patchName;
-                return updated;
-            }
-            return chParams;
-        });
-    }
-
-    let savedActive = null;
-    try { savedActive = localStorage.getItem('biodataActivePreset'); } catch(e) {}
-    const initialPreset = (savedActive && globalPresets[savedActive])
-        ? savedActive
-        : (globalPresets["Ambient Orchid"] ? "Ambient Orchid" : (Object.keys(globalPresets)[0] || ""));
-
-    if (initialPreset) {
-        loadPreset(initialPreset, { preserveChannelOverrides: true });
-    }
-
-    const chOverrides = getActiveChannelPresetMap();
-    for (let ch = 0; ch < 4; ch++) {
-        const overrideName = chOverrides[String(ch)];
-        if (overrideName && globalChannelPresets[overrideName]) {
-            loadChannelPreset(ch, overrideName, { skipTabSelect: true, skipPersistOverride: true });
+        if (typeof ensureSynths === 'function') ensureSynths();
+        if (typeof loadChannelPresetsFromStorage === 'function') {
+            loadChannelPresetsFromStorage();
         }
-    }
-    if (typeof selectTab === 'function') {
-        selectTab(0);
-    }
+
+        const defaultVoices = Array.isArray(window.DEFAULT_CHANNEL_VOICE_NAMES)
+            ? window.DEFAULT_CHANNEL_VOICE_NAMES
+            : ['Vibes', 'Soft Plucks', 'Warm Plant Pad', 'Bio Percussion'];
+        const chOverrides = getActiveChannelPresetMap();
+
+        for (let ch = 0; ch < 4; ch++) {
+            const savedName = chOverrides[String(ch)];
+            const fallbackName = defaultVoices[ch] || Object.keys(globalChannelPresets)[0] || '';
+            const chosenName = (savedName && globalChannelPresets[savedName]) ? savedName : fallbackName;
+            if (chosenName && globalChannelPresets[chosenName]) {
+                loadChannelPreset(ch, chosenName, {
+                    includeBio: true,
+                    skipTabSelect: true,
+                    skipPersistOverride: true,
+                    skipClosePopover: true
+                });
+            }
+        }
+
+        if (typeof window.syncMixerControlsUI === 'function') window.syncMixerControlsUI();
+        if (typeof selectTab === 'function') {
+            selectTab(0);
+        }
     } finally {
         window.isBootstrappingPresets = false;
     }
@@ -2479,50 +2441,271 @@ window.addEventListener('biolistener_feeds_update', () => {
     }
 });
 
-// --- CHANNEL PRESET ENGINE ---
+// --- VOICE PRESET ENGINE (SEPARATED USER / GUEST ARTIST / READ-ONLY FACTORY BANKS) ---
+const USER_VOICE_STORAGE_KEY = 'biolistenerUserVoicePresets';
+let userChannelPresets = {};
 let globalChannelPresets = {};
+window.userChannelPresets = userChannelPresets;
 window.globalChannelPresets = globalChannelPresets;
 
-function loadChannelPresetsFromStorage() {
-    try {
-        const stored = localStorage.getItem('biodataChannelPresets');
-        if (stored) globalChannelPresets = JSON.parse(stored) || {};
-    } catch(e) { console.error("Error loading channel presets", e); }
-    window.globalChannelPresets = globalChannelPresets;
-    
-    Object.keys(globalChannelPresets).forEach(key => {
-        if (globalChannelPresets[key] && globalChannelPresets[key].params) {
-            globalChannelPresets[key].params = hydrateLoadedChannelParams(globalChannelPresets[key].params);
-        }
-    });
+function escapePresetHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
 
-    // Inject factory channel presets into the dropdowns
-    if (window.FACTORY_CHANNEL_PRESETS) {
-        Object.keys(window.FACTORY_CHANNEL_PRESETS).forEach(key => {
-            if (!globalChannelPresets[key]) {
-                globalChannelPresets[key] = JSON.parse(JSON.stringify(window.FACTORY_CHANNEL_PRESETS[key]));
-                if (globalChannelPresets[key].params) {
-                    globalChannelPresets[key].params = hydrateLoadedChannelParams(globalChannelPresets[key].params);
-                }
-            }
+function isFactoryChannelPreset(name) {
+    return Boolean(name && window.FACTORY_CHANNEL_PRESETS && Object.prototype.hasOwnProperty.call(window.FACTORY_CHANNEL_PRESETS, name));
+}
+
+function isArtistChannelPreset(name) {
+    return Boolean(name && window.ARTIST_CHANNEL_PRESETS && Object.prototype.hasOwnProperty.call(window.ARTIST_CHANNEL_PRESETS, name));
+}
+
+function isReadOnlyChannelPreset(name) {
+    return isFactoryChannelPreset(name) || isArtistChannelPreset(name);
+}
+
+function isUserChannelPreset(name) {
+    return Boolean(name && Object.prototype.hasOwnProperty.call(userChannelPresets, name));
+}
+
+function persistUserChannelPresets() {
+    try {
+        localStorage.setItem(USER_VOICE_STORAGE_KEY, JSON.stringify(userChannelPresets));
+    } catch (e) {
+        console.error('Error saving user voice presets:', e);
+    }
+}
+
+function makeUniqueCustomPresetName(baseName) {
+    const cleanBase = String(baseName || 'Custom Voice')
+        .trim()
+        .replace(/\*+$/, '')
+        .replace(/[^a-zA-Z0-9 _.-]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 28) || 'Custom Voice';
+
+    let candidate = isReadOnlyChannelPreset(cleanBase) ? `${cleanBase} Custom` : cleanBase;
+    if (!isReadOnlyChannelPreset(candidate) && !isUserChannelPreset(candidate)) {
+        return candidate.slice(0, 36);
+    }
+    for (let n = 2; n < 100; n++) {
+        const next = `${cleanBase} ${n}`.slice(0, 36);
+        if (!isReadOnlyChannelPreset(next) && !isUserChannelPreset(next)) return next;
+    }
+    return `${cleanBase} ${Date.now() % 1000}`.slice(0, 36);
+}
+
+function rebuildMergedChannelPresets() {
+    const merged = {};
+
+    if (window.FACTORY_CHANNEL_PRESETS && typeof window.FACTORY_CHANNEL_PRESETS === 'object') {
+        Object.keys(window.FACTORY_CHANNEL_PRESETS).forEach((key) => {
+            const src = window.FACTORY_CHANNEL_PRESETS[key];
+            if (!src || !src.params) return;
+            merged[key] = {
+                ...src,
+                isFactory: true,
+                isArtist: false,
+                isUser: false,
+                params: hydrateLoadedChannelParams(src.params)
+            };
         });
     }
 
+    if (window.ARTIST_CHANNEL_PRESETS && typeof window.ARTIST_CHANNEL_PRESETS === 'object') {
+        Object.keys(window.ARTIST_CHANNEL_PRESETS).forEach((key) => {
+            const src = window.ARTIST_CHANNEL_PRESETS[key];
+            if (!src || !src.params) return;
+            merged[key] = {
+                ...src,
+                category: 'artist',
+                isFactory: false,
+                isArtist: true,
+                isUser: false,
+                params: hydrateLoadedChannelParams(src.params)
+            };
+        });
+    }
+
+    Object.keys(userChannelPresets).forEach((key) => {
+        const src = userChannelPresets[key];
+        if (!src || !src.params || isReadOnlyChannelPreset(key)) return;
+        merged[key] = {
+            ...src,
+            category: 'user',
+            isFactory: false,
+            isArtist: false,
+            isUser: true,
+            params: hydrateLoadedChannelParams(src.params)
+        };
+    });
+
+    globalChannelPresets = merged;
+    window.globalChannelPresets = globalChannelPresets;
+    window.userChannelPresets = userChannelPresets;
+    return globalChannelPresets;
+}
+window.rebuildMergedChannelPresets = rebuildMergedChannelPresets;
+
+function getGroupedChannelPresets() {
+    const groups = [];
+
+    const userKeys = Object.keys(userChannelPresets)
+        .filter((k) => !isReadOnlyChannelPreset(k) && globalChannelPresets[k])
+        .sort((a, b) => a.localeCompare(b));
+    if (userKeys.length > 0) {
+        groups.push({ id: 'user', label: 'My Patches', isUserGroup: true, items: userKeys });
+    }
+
+    const artistKeys = Object.keys(window.ARTIST_CHANNEL_PRESETS || {})
+        .filter((k) => globalChannelPresets[k]);
+    if (artistKeys.length > 0) {
+        groups.push({ id: 'artist', label: 'Guest Artists', isArtistGroup: true, items: artistKeys });
+    }
+
+    const cats = Array.isArray(window.FACTORY_PRESET_CATEGORIES)
+        ? window.FACTORY_PRESET_CATEGORIES
+        : [{ id: 'factory', label: 'Factory Voices' }];
+
+    const usedFactory = new Set();
+    cats.forEach((cat) => {
+        const items = Object.keys(window.FACTORY_CHANNEL_PRESETS || {}).filter((k) => {
+            const entry = window.FACTORY_CHANNEL_PRESETS[k];
+            if (!entry || !globalChannelPresets[k]) return false;
+            const entryCat = entry.category || 'factory';
+            if (entryCat === cat.id) {
+                usedFactory.add(k);
+                return true;
+            }
+            return false;
+        });
+        if (items.length > 0) {
+            groups.push({ id: cat.id, label: cat.label, isFactoryGroup: true, items });
+        }
+    });
+
+    const leftoverFactory = Object.keys(window.FACTORY_CHANNEL_PRESETS || {})
+        .filter((k) => !usedFactory.has(k) && globalChannelPresets[k]);
+    if (leftoverFactory.length > 0) {
+        groups.push({ id: 'other', label: 'More Voices', isFactoryGroup: true, items: leftoverFactory });
+    }
+
+    return groups;
+}
+
+function getOrderedChannelPresetNames() {
+    const ordered = [];
+    getGroupedChannelPresets().forEach((g) => {
+        g.items.forEach((name) => ordered.push(name));
+    });
+    return ordered;
+}
+
+function loadChannelPresetsFromStorage() {
+    userChannelPresets = {};
+    try {
+        const stored = localStorage.getItem(USER_VOICE_STORAGE_KEY);
+        if (stored) {
+            const parsed = JSON.parse(stored);
+            if (parsed && typeof parsed === 'object') {
+                Object.keys(parsed).forEach((k) => {
+                    const entry = parsed[k];
+                    if (entry && typeof entry === 'object' && entry.params && !isReadOnlyChannelPreset(k)) {
+                        userChannelPresets[k] = {
+                            ...entry,
+                            category: 'user',
+                            params: hydrateLoadedChannelParams(entry.params)
+                        };
+                    }
+                });
+            }
+        }
+    } catch (e) {
+        console.error('Error loading user voice presets:', e);
+    }
+
+    rebuildMergedChannelPresets();
     updateChannelPresetDropdowns();
 }
 
 function updateChannelPresetDropdowns() {
     const activeCh = Math.max(0, Math.min(3, parseInt(activeSynthIndex, 10) || 0));
-    const voiceSelect = document.getElementById('ui-voice-preset-select');
-    const voiceBtn = document.getElementById('ui-voice-preset-btn');
-    const activePatchName = (synthChannels[activeCh] && synthChannels[activeCh].patchName)
-        ? synthChannels[activeCh].patchName
-        : 'INIT';
+    const sc = synthChannels && synthChannels[activeCh];
+    const activePatchName = (sc && sc.patchName) ? sc.patchName : 'INIT';
+    const isDirty = Boolean(sc && sc.isDirty && activePatchName !== 'INIT');
+    const isReadOnly = isReadOnlyChannelPreset(activePatchName);
 
+    const voiceBtn = document.getElementById('ui-voice-preset-btn');
+    if (voiceBtn) {
+        voiceBtn.textContent = `${activePatchName}${isDirty ? '*' : ''} ▼`;
+        voiceBtn.title = globalChannelPresets[activePatchName] && globalChannelPresets[activePatchName].description
+            ? `${activePatchName} — ${globalChannelPresets[activePatchName].description}`
+            : activePatchName;
+    }
+
+    const saveBtn = document.getElementById('btn-voice-save');
+    if (saveBtn) {
+        saveBtn.textContent = (!isUserChannelPreset(activePatchName) || isReadOnly) ? 'SAVE AS' : 'SAVE';
+        saveBtn.title = isReadOnly
+            ? 'Built-in presets are read-only — saves your edits as a new custom patch'
+            : 'Save changes to this custom patch';
+    }
+
+    const revertBtn = document.getElementById('btn-voice-revert');
+    if (revertBtn) {
+        const canRevert = isDirty && Boolean(globalChannelPresets[activePatchName]);
+        revertBtn.style.display = canRevert ? 'inline-block' : 'none';
+    }
+
+    // Populate categorized voice preset popover list
+    const listEl = document.getElementById('ui-voice-preset-list');
+    if (listEl) {
+        const groups = getGroupedChannelPresets();
+        let html = '';
+        groups.forEach((group) => {
+            const hdrColor = group.isUserGroup
+                ? 'var(--cyan)'
+                : (group.isArtistGroup ? '#fbbf24' : '#8b949e');
+            html += `<div style="font-size: 9px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: ${hdrColor}; padding: 5px 4px 2px; border-top: 1px solid rgba(255,255,255,0.06); margin-top: 2px;">${escapePresetHtml(group.label)}</div>`;
+
+            group.items.forEach((name) => {
+                const entry = globalChannelPresets[name];
+                const isSelected = name === activePatchName;
+                const safeName = escapePresetHtml(name);
+                const safeAttr = safeName.replace(/'/g, '&#39;');
+                const desc = entry && entry.description ? escapePresetHtml(entry.description) : '';
+                const subTag = (group.isArtistGroup && entry && entry.author)
+                    ? `<span style="font-size: 9px; color: #fbbf24; opacity: 0.85; flex-shrink: 0;">${escapePresetHtml(entry.author)}</span>`
+                    : '';
+                const delBtn = group.isUserGroup
+                    ? `<button type="button" onclick="event.stopPropagation(); window.deleteChannelPresetByName('${safeAttr}');" aria-label="Delete ${safeName}" title="Delete ${safeName}" style="background: transparent; border: none; color: #ff5577; font-size: 10px; padding: 0 4px; cursor: pointer; line-height: 1; flex-shrink: 0;">✕</button>`
+                    : '';
+
+                html += `
+                    <div class="voice-preset-item${isSelected ? ' is-selected' : ''}" data-preset-name="${safeName}" title="${desc}"
+                        onclick="loadChannelPreset(window.activeSynthIndex, this.dataset.presetName)"
+                        style="display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 8px; border-radius: 6px; cursor: pointer; font-size: 11px; font-weight: ${isSelected ? '700' : '500'}; color: ${isSelected ? '#000' : '#e6edf3'}; background: ${isSelected ? 'var(--cyan)' : 'rgba(255,255,255,0.03)'}; border: 1px solid ${isSelected ? 'var(--cyan)' : 'transparent'};">
+                        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;">${safeName}</span>
+                        <span style="display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;">${subTag}${delBtn}</span>
+                    </div>
+                `;
+            });
+        });
+        listEl.innerHTML = html || '<div style="font-size: 11px; color: #6e7681; padding: 8px; text-align: center;">No voices loaded</div>';
+    }
+
+    // Backwards-compatible hidden/legacy <select> sync if still present in an older DOM
+    const voiceSelect = document.getElementById('ui-voice-preset-select');
     if (voiceSelect) {
         const currentVal = voiceSelect.value;
         voiceSelect.innerHTML = '<option value="">-- Select Patch --</option>';
-        Object.keys(globalChannelPresets).forEach(name => {
+        getOrderedChannelPresetNames().forEach((name) => {
             const opt = document.createElement('option');
             opt.value = name;
             opt.text = name;
@@ -2532,34 +2715,81 @@ function updateChannelPresetDropdowns() {
             ? activePatchName
             : (globalChannelPresets[currentVal] ? currentVal : '');
     }
-
-    if (voiceBtn) {
-        const dirtyStar = (synthChannels[activeCh] && synthChannels[activeCh].isDirty && activePatchName !== 'INIT') ? '*' : '';
-        voiceBtn.textContent = `${activePatchName}${dirtyStar} ▼`;
-    }
 }
+
+window.stepChannelPreset = function(ch, delta = 1) {
+    if (typeof ensureSynths === 'function') ensureSynths();
+    const targetCh = Math.max(0, Math.min(3, parseInt(ch ?? activeSynthIndex, 10) || 0));
+    const names = getOrderedChannelPresetNames();
+    if (names.length === 0) return null;
+
+    const curName = (synthChannels[targetCh] && synthChannels[targetCh].patchName) || '';
+    const curIdx = names.indexOf(curName);
+    let nextIdx = 0;
+    if (curIdx < 0) {
+        nextIdx = delta >= 0 ? 0 : names.length - 1;
+    } else {
+        nextIdx = (curIdx + (delta >= 0 ? 1 : -1) + names.length) % names.length;
+    }
+    const nextName = names[nextIdx];
+    loadChannelPreset(targetCh, nextName, { skipClosePopover: true });
+    return nextName;
+};
+
+window.revertChannelPreset = function(ch) {
+    const targetCh = Math.max(0, Math.min(3, parseInt(ch ?? activeSynthIndex, 10) || 0));
+    const sc = synthChannels && synthChannels[targetCh];
+    if (!sc || !sc.patchName || !globalChannelPresets[sc.patchName]) return false;
+    loadChannelPreset(targetCh, sc.patchName, { skipClosePopover: true });
+    window.showHardwareNotice(`Reverted CH ${targetCh + 1} to "${sc.patchName}".`, 1800);
+    return true;
+};
 
 function saveChannelPreset(ch, forceNew = false) {
     if (typeof ensureSynths === 'function') ensureSynths();
     const targetCh = Math.max(0, Math.min(3, parseInt(ch ?? activeSynthIndex, 10) || 0));
     if (activeSynthIndex !== targetCh) selectTab(targetCh);
 
-    const select = document.getElementById('ui-voice-preset-select') || document.getElementById(`ch-preset-select-${targetCh}`);
-    let name = select ? select.value : "";
+    const curName = (synthChannels[targetCh] && synthChannels[targetCh].patchName) || '';
+    const chInput = document.getElementById('ui-voice-new-preset-input') || document.getElementById(`ch-new-preset-input-${targetCh}`);
 
-    if (!forceNew && synthChannels[targetCh].patchName && synthChannels[targetCh].patchName !== "INIT") {
-        name = synthChannels[targetCh].patchName;
-    }
+    // Never overwrite read-only Factory or Guest Artist presets — always prompt for a new custom name
+    const mustCreateNew = Boolean(
+        forceNew ||
+        !curName ||
+        curName === 'INIT' ||
+        isReadOnlyChannelPreset(curName) ||
+        !isUserChannelPreset(curName)
+    );
 
-    if (forceNew || !name || name === "" || name === "INIT") {
-        const chInput = document.getElementById('ui-voice-new-preset-input') || document.getElementById(`ch-new-preset-input-${targetCh}`);
-        const typed = chInput ? chInput.value.trim() : "";
+    let name = curName;
+    if (mustCreateNew) {
+        const typed = chInput ? chInput.value.trim() : '';
         if (typed) {
-            name = typed;
+            if (isReadOnlyChannelPreset(typed)) {
+                window.showHardwareNotice(`"${typed}" is a built-in preset — enter a unique custom name.`, 3400);
+                if (chInput) {
+                    chInput.value = makeUniqueCustomPresetName(typed);
+                    chInput.focus();
+                    chInput.select();
+                }
+                return;
+            }
+            name = typed.replace(/[^a-zA-Z0-9 _.-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 36);
+            if (!name) return;
             window.toggleChannelNewPresetRow(targetCh, false);
         } else {
             window.toggleChannelNewPresetRow(targetCh, true);
-            window.showHardwareNotice(`Enter a name for CH ${targetCh + 1} patch, then press Enter or SAVE.`);
+            if (chInput) {
+                chInput.value = makeUniqueCustomPresetName(curName && curName !== 'INIT' ? curName : 'My Voice');
+                setTimeout(() => { chInput.focus(); chInput.select(); }, 25);
+            }
+            window.showHardwareNotice(
+                isReadOnlyChannelPreset(curName)
+                    ? `Built-in "${curName}" is read-only — name your custom copy and press Enter.`
+                    : `Enter a custom name for CH ${targetCh + 1} voice, then press Enter or SAVE.`,
+                3200
+            );
             return;
         }
     } else {
@@ -2568,24 +2798,27 @@ function saveChannelPreset(ch, forceNew = false) {
 
     const normalizedParams = hydrateLoadedChannelParams(synthChannels[targetCh].params);
     synthChannels[targetCh].params = hydrateLoadedChannelParams(normalizedParams);
-    const presetData = {
+    userChannelPresets[name] = {
+        category: 'user',
+        description: '',
+        author: 'Custom',
+        savedAt: new Date().toISOString(),
         params: normalizedParams,
         config: chData[targetCh] && chData[targetCh].config ? JSON.parse(JSON.stringify(chData[targetCh].config)) : null
     };
 
-    globalChannelPresets[name] = presetData;
-    localStorage.setItem('biodataChannelPresets', JSON.stringify(globalChannelPresets));
+    persistUserChannelPresets();
+    rebuildMergedChannelPresets();
     setActiveChannelPresetOverride(targetCh, name);
 
     synthChannels[targetCh].patchName = name;
     synthChannels[targetCh].isDirty = false;
     updateChannelPresetDropdowns();
-    if (select) select.value = name;
     window.recordPerfSnapshotDelta(targetCh, 'voicePreset');
     if (typeof window.sendHardwareVoicePatch === 'function') {
         window.sendHardwareVoicePatch(targetCh, synthChannels[targetCh].params, name, { force: true });
     }
-    window.showHardwareNotice(`Saved CH ${targetCh + 1} patch "${name}".`, 2200);
+    window.showHardwareNotice(`Saved custom voice "${name}".`, 2200);
 
     setTimeout(() => {
         const widget = document.getElementById('active-voice-preset-widget');
@@ -2619,7 +2852,7 @@ function loadChannelPreset(ch, name, options = {}) {
             const cur = synthChannels[targetCh].params;
             const src = hydrateLoadedChannelParams(presetData.params);
             cur.glide = src.glide;
-            ['sources', 'filter', 'lfo', 'pitchLfo', 'filterLfo', 'ampLfo', 'env', 'pitchEnv', 'filterEnv', 'ampEnv', 'fx'].forEach(k => {
+            ['sources', 'filter', 'lfo', 'pitchLfo', 'filterLfo', 'ampLfo', 'env', 'pitchEnv', 'filterEnv', 'ampEnv', 'fx'].forEach((k) => {
                 if (src[k]) cur[k] = JSON.parse(JSON.stringify(src[k]));
             });
         }
@@ -2697,52 +2930,183 @@ function loadChannelPreset(ch, name, options = {}) {
         }
     }
 
-    setTimeout(() => {
-        const widget = document.getElementById('active-voice-preset-widget');
-        if (widget) widget.classList.remove('show');
-    }, 150);
+    if (!options || !options.skipClosePopover) {
+        setTimeout(() => {
+            const widget = document.getElementById('active-voice-preset-widget');
+            if (widget) widget.classList.remove('show');
+        }, 120);
+    }
 
     if (includeBio) {
         window.debouncedHardwareSync(targetCh);
     }
 }
 
+window.deleteChannelPresetByName = function(name) {
+    if (!name) return false;
+    if (isReadOnlyChannelPreset(name) || !isUserChannelPreset(name)) {
+        window.showHardwareNotice(`"${name}" is a built-in preset and cannot be deleted.`, 2600);
+        return false;
+    }
+    delete userChannelPresets[name];
+    persistUserChannelPresets();
+    rebuildMergedChannelPresets();
+
+    const overrides = getActiveChannelPresetMap();
+    Object.keys(overrides).forEach((k) => {
+        if (overrides[k] === name) setActiveChannelPresetOverride(parseInt(k, 10), null);
+    });
+    for (let c = 0; c < 4; c++) {
+        if (synthChannels[c] && synthChannels[c].patchName === name) {
+            synthChannels[c].patchName = 'INIT';
+            synthChannels[c].isDirty = false;
+        }
+    }
+    updateChannelPresetDropdowns();
+    window.showHardwareNotice(`Deleted custom voice "${name}".`, 2200);
+    return true;
+};
+
 function deleteChannelPreset(ch) {
     const targetCh = Math.max(0, Math.min(3, parseInt(ch ?? activeSynthIndex, 10) || 0));
     if (activeSynthIndex !== targetCh) selectTab(targetCh);
-    const select = document.getElementById('ui-voice-preset-select') || document.getElementById(`ch-preset-select-${targetCh}`);
-    let name = select ? select.value : "";
-    if (!name || name === "") {
-        window.showHardwareNotice("Select a channel voice preset to delete.");
+    const curName = (synthChannels[targetCh] && synthChannels[targetCh].patchName) || '';
+    if (!curName || curName === 'INIT') {
+        window.showHardwareNotice('Select a custom voice preset first to delete.');
         return;
     }
-    delete globalChannelPresets[name];
-    localStorage.setItem('biodataChannelPresets', JSON.stringify(globalChannelPresets));
-    const overrides = getActiveChannelPresetMap();
-    Object.keys(overrides).forEach(k => {
-        if (overrides[k] === name) setActiveChannelPresetOverride(parseInt(k, 10), null);
-    });
-    if (synthChannels[targetCh].patchName === name) {
-        synthChannels[targetCh].patchName = "INIT";
-        synthChannels[targetCh].isDirty = false;
-    }
-    updateChannelPresetDropdowns();
-    if (select) select.value = "";
-    window.showHardwareNotice(`Deleted voice preset "${name}".`, 2200);
-
-    setTimeout(() => {
-        const widget = document.getElementById('active-voice-preset-widget');
-        if (widget) widget.classList.remove('show');
-    }, 150);
+    window.deleteChannelPresetByName(curName);
 }
 
+window.exportChannelPresets = function() {
+    const Core = window.BioListenerCore || window.BioQuadCore;
+    const outPresets = {};
+    const userKeys = Object.keys(userChannelPresets).filter((k) => !isReadOnlyChannelPreset(k));
+
+    if (userKeys.length > 0) {
+        userKeys.forEach((name) => {
+            const entry = userChannelPresets[name];
+            if (!entry || !entry.params) return;
+            const voiceOnly = (Core && typeof Core.extractSplitConfigSections === 'function')
+                ? Core.extractSplitConfigSections(entry.params, name).voice.params
+                : hydrateLoadedChannelParams(entry.params);
+            outPresets[name] = {
+                author: entry.author || 'Custom',
+                description: entry.description || '',
+                params: voiceOnly
+            };
+        });
+    } else if (synthChannels && synthChannels[activeSynthIndex] && synthChannels[activeSynthIndex].params) {
+        // If no custom patches are saved yet, export the active channel's live voice sound directly
+        const sc = synthChannels[activeSynthIndex];
+        const liveName = makeUniqueCustomPresetName(sc.patchName && sc.patchName !== 'INIT' ? sc.patchName : `CH${activeSynthIndex + 1} Voice`);
+        const voiceOnly = (Core && typeof Core.extractSplitConfigSections === 'function')
+            ? Core.extractSplitConfigSections(sc.params, liveName).voice.params
+            : hydrateLoadedChannelParams(sc.params);
+        outPresets[liveName] = {
+            author: 'Custom',
+            description: 'Exported live voice patch',
+            params: voiceOnly
+        };
+    }
+
+    const count = Object.keys(outPresets).length;
+    if (count === 0) {
+        window.showHardwareNotice('No voice presets available to export.', 2500);
+        return false;
+    }
+
+    const payload = {
+        format: 'biolistener-voice-bank',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        presets: outPresets
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `biolistener_voices_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 2500);
+    window.showHardwareNotice(`Exported ${count} voice patch${count === 1 ? '' : 'es'} as JSON.`, 2600);
+    return true;
+};
+
+window.importChannelPresets = function(event) {
+    const file = event && event.target && event.target.files ? event.target.files[0] : null;
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        try {
+            const parsed = JSON.parse(e.target.result);
+            if (!parsed || typeof parsed !== 'object') {
+                window.showHardwareNotice('Invalid voice preset JSON file.', 3200);
+                return;
+            }
+            const Core = window.BioListenerCore || window.BioQuadCore;
+            const rawMap = (parsed.presets && typeof parsed.presets === 'object') ? parsed.presets : parsed;
+            let importedCount = 0;
+            let lastImportedName = '';
+
+            Object.keys(rawMap).forEach((rawKey) => {
+                const entry = rawMap[rawKey];
+                if (!entry || typeof entry !== 'object') return;
+                const srcParams = (entry.params && typeof entry.params === 'object') ? entry.params : entry;
+                if (!srcParams || typeof srcParams !== 'object') return;
+
+                const expanded = (srcParams.v === 1 && srcParams.w !== undefined && Core && typeof Core.decodeCompactVoicePatch === 'function')
+                    ? Core.decodeCompactVoicePatch(srcParams, window.defaultParams)
+                    : srcParams;
+                if (!expanded || (!expanded.sources && !expanded.filter && !expanded.ampEnv)) return;
+
+                let cleanName = String(rawKey || '').trim().replace(/[^a-zA-Z0-9 _.-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 36);
+                if (!cleanName) return;
+                if (isReadOnlyChannelPreset(cleanName)) {
+                    cleanName = makeUniqueCustomPresetName(cleanName);
+                }
+
+                userChannelPresets[cleanName] = {
+                    category: 'user',
+                    author: String(entry.author || entry.artist || 'Imported').trim().slice(0, 40),
+                    description: String(entry.description || entry.notes || '').trim().slice(0, 100),
+                    savedAt: new Date().toISOString(),
+                    params: hydrateLoadedChannelParams(expanded),
+                    config: entry.config ? JSON.parse(JSON.stringify(entry.config)) : null
+                };
+                importedCount++;
+                lastImportedName = cleanName;
+            });
+
+            if (importedCount === 0) {
+                window.showHardwareNotice('No valid voice patches found in that JSON file.', 3200);
+                return;
+            }
+
+            persistUserChannelPresets();
+            rebuildMergedChannelPresets();
+            updateChannelPresetDropdowns();
+            if (importedCount === 1 && lastImportedName) {
+                loadChannelPreset(activeSynthIndex, lastImportedName, { skipClosePopover: true });
+            }
+            window.showHardwareNotice(`Imported ${importedCount} custom voice patch${importedCount === 1 ? '' : 'es'}.`, 2800);
+        } catch (err) {
+            window.showHardwareNotice('Could not parse voice preset JSON file.', 3200);
+        } finally {
+            if (event && event.target) event.target.value = '';
+        }
+    };
+    reader.readAsText(file);
+};
+
 window.markChannelDirty = function(ch) {
-    if (!synthChannels[ch] || synthChannels[ch].patchName === "INIT" || !synthChannels[ch].patchName) return;
+    if (!synthChannels[ch] || synthChannels[ch].patchName === 'INIT' || !synthChannels[ch].patchName) return;
     if (!synthChannels[ch].isDirty) {
         synthChannels[ch].isDirty = true;
         if (ch === activeSynthIndex) {
-            const btn = document.getElementById('ui-voice-preset-btn');
-            if (btn) btn.textContent = `${synthChannels[ch].patchName}* ▼`;
+            updateChannelPresetDropdowns();
         }
     }
 };
@@ -2792,6 +3156,14 @@ window.toggleDropdownWidget = function(widget, event) {
     widget.classList.toggle('show', willShow);
     if (willShow) {
         window.positionDropdownPanel(widget);
+        if (widget.id === 'active-voice-preset-widget') {
+            const activeItem = widget.querySelector('.voice-preset-item.is-selected');
+            if (activeItem && typeof activeItem.scrollIntoView === 'function') {
+                requestAnimationFrame(() => {
+                    try { activeItem.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+                });
+            }
+        }
     }
 };
 
