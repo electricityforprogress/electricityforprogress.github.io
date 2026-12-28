@@ -1,0 +1,78 @@
+{
+  "format": "biolistener-voice-bank",
+  "version": 1,
+  "installation": "Lincoln Center Atrium \u00b7 April 2027",
+  "presets": {
+    "Atrium Warm Bell": {
+      "author": "Guest Artist Example",
+      "plant": "Atrium Wall 01",
+      "description": "Template guest artist patch \u2014 replace or append exported artist voices here",
+      "params": {
+        "glide": 0.02,
+        "sources": {
+          "osc1": {
+            "type": "triangle",
+            "level": 1.0
+          },
+          "noise": {
+            "level": 0.02
+          }
+        },
+        "filter": {
+          "cutoff": 3200,
+          "res": 3.2
+        },
+        "ampEnv": {
+          "atk": 0.01,
+          "dec": 0.65,
+          "sus": 0.16,
+          "rel": 1.8,
+          "amt": 1.0,
+          "timeMode": "norm"
+        },
+        "filterEnv": {
+          "atk": 0.015,
+          "dec": 0.42,
+          "sus": 0.25,
+          "rel": 1.1,
+          "amt": 0.5,
+          "timeMode": "norm"
+        },
+        "pitchEnv": {
+          "atk": 0.0,
+          "dec": 0.0,
+          "sus": 0.0,
+          "rel": 0.0,
+          "amt": 0.0,
+          "timeMode": "norm"
+        },
+        "pitchLfo": {
+          "shape": "sine",
+          "rate": 0.4,
+          "rateMode": "lo",
+          "depth": 0.03
+        },
+        "filterLfo": {
+          "shape": "triangle",
+          "rate": 0.22,
+          "rateMode": "lo",
+          "depth": 0.18
+        },
+        "ampLfo": {
+          "shape": "sine",
+          "rate": 4.4,
+          "rateMode": "lo",
+          "depth": 0.14
+        },
+        "fx": {
+          "drv": 0.06,
+          "drvGrit": 14,
+          "drvTone": 2400,
+          "drvLvl": 0.96,
+          "dly": 0.34,
+          "rev": 0.52
+        }
+      }
+    }
+  }
+}

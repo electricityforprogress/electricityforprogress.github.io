@@ -933,25 +933,34 @@
             </div>
         </div>
 
-        <!-- CARD 3: VOICE (WITH CHANNEL SYNTH PRESET PILL IN HEADER) -->
+        <!-- CARD 3: VOICE (STEPPER + CATEGORIZED VOICE PRESET BROWSER) -->
         <div class="synth-module voice-module" data-testid="card-voice">
-            <div class="module-header voice-header-row">
+            <div class="module-header voice-header-row" style="gap: 6px;">
                 <div class="voice-title">VOICE</div>
-                <div class="dropdown-widget" id="active-voice-preset-widget">
-                    <button type="button" class="pill-select ch-preset-btn" id="ui-voice-preset-btn" onclick="window.toggleDropdownWidget(this.parentElement, event);" aria-label="Synth Voice Preset">INIT ▼</button>
-                    <div class="dropdown-content preset-panel" style="min-width: 205px; padding: 10px; gap: 6px; right: 0; left: auto; z-index: 999;" onclick="event.stopPropagation();">
-                        <select id="ui-voice-preset-select" aria-label="Channel Voice Preset" class="pill-select" onchange="loadChannelPreset(window.activeSynthIndex, this.value)"><option value="">-- Select Patch --</option></select>
-                        <div style="display: flex; gap: 4px;">
-                            <button type="button" class="pill-select" onclick="saveChannelPreset(window.activeSynthIndex, false)" style="flex: 1;">SAVE</button>
-                            <button type="button" class="pill-select" onclick="window.toggleChannelNewPresetRow(window.activeSynthIndex)" style="flex: 0 0 auto; width: 58px;">+ NEW</button>
+                <div class="voice-preset-nav" style="display: inline-flex; align-items: center; gap: 3px; min-width: 0;">
+                    <button type="button" id="btn-voice-prev" class="pill-select voice-step-btn" onclick="window.stepChannelPreset(window.activeSynthIndex, -1)" title="Previous Voice Preset" aria-label="Previous Voice Preset" style="width: 24px; min-width: 24px; padding: 2px 0; text-align: center; font-size: 9px;">◀</button>
+                    <div class="dropdown-widget" id="active-voice-preset-widget">
+                        <button type="button" class="pill-select ch-preset-btn" id="ui-voice-preset-btn" onclick="window.toggleDropdownWidget(this.parentElement, event);" aria-label="Synth Voice Preset" style="max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Vibes ▼</button>
+                        <div class="dropdown-content preset-panel voice-preset-popover" style="min-width: 248px; max-width: 300px; padding: 8px; gap: 6px; right: 0; left: auto; z-index: 999;" onclick="event.stopPropagation();">
+                            <div id="ui-voice-preset-list" class="voice-preset-list" style="display: flex; flex-direction: column; gap: 3px; max-height: 265px; overflow-y: auto; padding-right: 2px;"></div>
+                            <div id="ui-voice-new-preset-row" class="inline-new-preset-row" style="display: none;">
+                                <input type="text" id="ui-voice-new-preset-input" class="dropdown-text-input" placeholder="Custom patch name..." aria-label="New voice preset name" onkeydown="if(event.key==='Enter'){event.preventDefault();saveChannelPreset(window.activeSynthIndex, true);}else if(event.key==='Escape'){window.toggleChannelNewPresetRow(window.activeSynthIndex, false);}">
+                                <button type="button" class="inline-preset-confirm-btn" onclick="saveChannelPreset(window.activeSynthIndex, true)">SAVE</button>
+                                <button type="button" class="inline-preset-cancel-btn" onclick="window.toggleChannelNewPresetRow(window.activeSynthIndex, false)" aria-label="Cancel">✕</button>
+                            </div>
+                            <div style="display: flex; gap: 4px; border-top: 1px solid var(--border); padding-top: 6px;">
+                                <button type="button" id="btn-voice-save" class="pill-select" onclick="saveChannelPreset(window.activeSynthIndex, false)" style="flex: 1;">SAVE AS</button>
+                                <button type="button" id="btn-voice-new" class="pill-select" onclick="window.toggleChannelNewPresetRow(window.activeSynthIndex)" style="flex: 0 0 auto; width: 54px;">+ NEW</button>
+                                <button type="button" id="btn-voice-revert" class="pill-select" onclick="window.revertChannelPreset(window.activeSynthIndex)" title="Revert unsaved tweaks back to saved voice" style="flex: 0 0 auto; width: 34px; display: none; color: var(--yellow);">↺</button>
+                            </div>
+                            <div style="display: flex; gap: 4px;">
+                                <button type="button" class="pill-select" onclick="window.exportChannelPresets()" title="Export your custom voice patches as JSON" style="flex: 1; font-size: 9.5px; color: var(--cyan);">↓ EXPORT</button>
+                                <button type="button" class="pill-select" onclick="document.getElementById('ui-voice-import-input').click()" title="Import voice patches from JSON" style="flex: 1; font-size: 9.5px; color: var(--green);">↑ IMPORT</button>
+                                <input type="file" id="ui-voice-import-input" accept=".json,application/json" style="display: none;" onchange="window.importChannelPresets(event)">
+                            </div>
                         </div>
-                        <div id="ui-voice-new-preset-row" class="inline-new-preset-row" style="display: none;">
-                            <input type="text" id="ui-voice-new-preset-input" class="dropdown-text-input" placeholder="Patch name..." aria-label="New voice preset name" onkeydown="if(event.key==='Enter'){event.preventDefault();saveChannelPreset(window.activeSynthIndex, true);}else if(event.key==='Escape'){window.toggleChannelNewPresetRow(window.activeSynthIndex, false);}">
-                            <button type="button" class="inline-preset-confirm-btn" onclick="saveChannelPreset(window.activeSynthIndex, true)">SAVE</button>
-                            <button type="button" class="inline-preset-cancel-btn" onclick="window.toggleChannelNewPresetRow(window.activeSynthIndex, false)" aria-label="Cancel">✕</button>
-                        </div>
-                        <button type="button" class="pill-select danger" onclick="deleteChannelPreset(window.activeSynthIndex)">DELETE</button>
                     </div>
+                    <button type="button" id="btn-voice-next" class="pill-select voice-step-btn" onclick="window.stepChannelPreset(window.activeSynthIndex, 1)" title="Next Voice Preset" aria-label="Next Voice Preset" style="width: 24px; min-width: 24px; padding: 2px 0; text-align: center; font-size: 9px;">▶</button>
                 </div>
             </div>
             <div class="control-row" style="justify-content: space-around;">
@@ -1328,8 +1337,9 @@
 <script src="./js/ios-ble-shim.js"></script>
 <script src="./js/syncCore.js?v=19f"></script>
 <script src="./js/globals.js"></script>
+<script src="./js/factoryPresets.js?v=19f"></script>
 <script src="./js/audioEngine.js"></script>
-<script src="./js/uiController.js?v=19f"></script>
+<script src="./js/uiController.js?v=19f2"></script>
 <script src="./js/visualizer.js"></script>
 <script src="./js/bleMidi.js?v=19f"></script>
 <script src="./js/usbSerial.js?v=19f"></script>
