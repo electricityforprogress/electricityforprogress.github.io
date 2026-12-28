@@ -128,11 +128,11 @@
             </div>
         </div>
 
-        <!-- I2C Environmental Sensor Rate Bar (SHT4x / Wind / Light on SDA=8, SCL=9) -->
+        <!-- I2C Environmental Sensor Rate Bar (SHT4x / Wind / Light) -->
         <div id="hw-sensor-config-bar" class="hw-sensor-config-bar">
             <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
                 <span style="font-size: 10.5px; font-weight: 700; color: #c9d1d9; letter-spacing: 0.4px;">I2C SENSOR</span>
-                <span id="hw-env-live-summary" class="tabular-nums" style="font-size: 10px; color: var(--text-muted); font-weight: 600;">SDA 8 · SCL 9</span>
+                <span id="hw-env-live-summary" class="tabular-nums" style="font-size: 10px; color: var(--text-muted); font-weight: 600;">SHT4x Auto</span>
             </div>
             <div style="display: flex; align-items: center; gap: 6px;">
                 <label for="hw-env-rate-select" style="font-size: 9.5px; color: #8b949e; font-weight: 700; letter-spacing: 0.4px;">RATE</label>
@@ -160,6 +160,7 @@
                     <span id="hw-net-status-badge" class="tabular-nums" style="font-size: 10px; color: var(--text-muted); text-transform: none; font-weight: 600;">Connect BLE or USB</span>
                 </div>
                 <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                    <button type="button" class="stream-btn hw-broker-preset-btn is-active" data-hw-preset="eforp" onclick="window.applyHwBrokerPreset('eforp')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">E4P VM</button>
                     <button type="button" class="stream-btn hw-broker-preset-btn" data-hw-preset="mosquitto" onclick="window.applyHwBrokerPreset('mosquitto')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">Mosquitto</button>
                     <button type="button" class="stream-btn hw-broker-preset-btn" data-hw-preset="emqx" onclick="window.applyHwBrokerPreset('emqx')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">EMQX</button>
                     <button type="button" class="stream-btn hw-broker-preset-btn" data-hw-preset="hivemq" onclick="window.applyHwBrokerPreset('hivemq')" style="min-height: 22px; padding: 2px 8px; font-size: 9.5px;">HiveMQ</button>
@@ -172,7 +173,7 @@
                 <input type="password" id="hw-wifi-pass" class="pill-text-field" placeholder="WiFi Password" aria-label="ESP32 WiFi Password" autocomplete="new-password">
             </div>
 
-			<div class="hw-net-broker-row">
+            <div class="hw-net-broker-row">
                 <input type="text" id="hw-mqtt-host" class="pill-text-field" value="mqtt.electricityforprogress.com" placeholder="mqtt.electricityforprogress.com or custom broker host" aria-label="ESP32 MQTT Broker Host" oninput="window.syncHwBrokerPresetHighlight && window.syncHwBrokerPresetHighlight()" style="flex: 1 1 190px; min-width: 150px; color: var(--cyan);">
                 <input type="number" id="hw-mqtt-port" class="pill-text-field hw-port-input" value="1883" min="1" max="65535" placeholder="1883" aria-label="ESP32 MQTT TCP Port">
                 <button type="button" id="btn-hw-mqtt-tls" class="stream-btn hw-pill-toggle" onclick="window.toggleHwMqttTls()" aria-pressed="false" style="min-height: 28px; padding: 3px 10px; font-size: 10px;">TLS</button>
@@ -185,8 +186,8 @@
             </div>
 
             <div class="hw-net-identity-row">
-                <input type="text" id="hw-mqtt-name" class="pill-text-field" value="ESP32 Biodata Test" placeholder="Stream Name (e.g. Atrium Pod 1)" aria-label="ESP32 Stream Display Name" style="flex: 1 1 150px; min-width: 130px; color: #fff;">
-                <input type="text" id="hw-mqtt-id" class="pill-text-field" value="esp32-biodata-tst" placeholder="stream-id" aria-label="ESP32 Stream ID" style="flex: 0.85 1 130px; min-width: 115px; color: var(--text-muted);">
+                <input type="text" id="hw-mqtt-name" class="pill-text-field" value="" placeholder="Stream Name (reads from Kit, e.g. Atrium Pod 1)" aria-label="ESP32 Stream Display Name" style="flex: 1 1 150px; min-width: 130px; color: #fff;">
+                <input type="text" id="hw-mqtt-id" class="pill-text-field" value="" placeholder="stream-id (auto from Kit MAC)" aria-label="ESP32 Stream ID" style="flex: 0.85 1 130px; min-width: 115px; color: var(--text-muted);">
                 <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                     <button type="button" id="btn-hw-net-read" class="stream-btn" onclick="window.requestHardwareNetStatus()" style="padding: 4px 11px;">READ</button>
                     <button type="button" id="btn-hw-net-save" class="stream-btn play-btn" onclick="window.saveHardwareNetConfig()" style="width: auto; padding: 4px 13px;">SAVE TO ESP32</button>
@@ -285,6 +286,7 @@
         </div>
         <div class="view-mode-segmented role-switcher-segmented" id="stream-role-switcher" role="group" aria-label="bioListener Role">
             <button type="button" id="role-btn-listener" class="view-mode-btn role-btn active-view-mode" data-role="listener" onclick="window.handleRoleSwitch('listener')" aria-pressed="true" title="Listen to plant streams with custom synth voices (no raw /raw traffic)">LISTENER</button>
+            <button type="button" id="role-btn-artist" class="view-mode-btn role-btn" data-role="artist" onclick="window.handleRoleSwitch('artist')" aria-pressed="false" title="Log in with artist credentials to remotely tune synth patches &amp; thresholds on authorized plant nodes">ARTIST</button>
             <button type="button" id="role-btn-subscriber" class="view-mode-btn role-btn" data-role="subscriber" onclick="window.handleRoleSwitch('subscriber')" aria-pressed="false" title="Receive full /raw plant telemetry to re-sonify threshold and window locally">SUBSCRIBER</button>
             <button type="button" id="role-btn-publisher" class="view-mode-btn role-btn" data-role="publisher" onclick="window.handleRoleSwitch('publisher')" aria-pressed="false" title="Broadcast local plants while optionally listening to remote streams">PUBLISHER</button>
         </div>
@@ -313,8 +315,8 @@
                 </div>
 
                 <div id="mqtt-auth-row" class="hw-net-grid-two" style="display: none;">
-                    <input type="text" id="mqtt-broker-user-input" aria-label="MQTT Broker Username" value="" placeholder="Broker Username (e.g. biolistener)" class="pill-text-field" autocomplete="off">
-                    <input type="password" id="mqtt-broker-pass-input" aria-label="MQTT Broker Password" value="" placeholder="Broker Password" class="pill-text-field" autocomplete="new-password">
+                    <input type="text" id="mqtt-broker-user-input" aria-label="MQTT Broker Username" value="" placeholder="Username (e.g. biolistener or artist ID)" class="pill-text-field" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();window.handleMqttConnectClick();}">
+                    <input type="password" id="mqtt-broker-pass-input" aria-label="MQTT Broker Password" value="" placeholder="Password" class="pill-text-field" autocomplete="new-password" onkeydown="if(event.key==='Enter'){event.preventDefault();window.handleMqttConnectClick();}">
                 </div>
 
                 <div id="mqtt-telemetry-strip" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #121720; padding: 5px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: #8b949e;">
@@ -797,11 +799,17 @@
             <span id="synth-feed-botanical-label" style="color: var(--green); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
             <span id="synth-feed-patch-label" style="color: #8b949e; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></span>
         </div>
-        <div class="split-lock-pills" style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
+        <div id="synth-feed-sync-pills" class="split-lock-pills" style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
             <span style="font-size: 9px; color: #6e7681; font-weight: 700; letter-spacing: 0.4px; margin-right: 2px;">SYNC</span>
             <button id="btn-synth-sync-bio" type="button" class="stream-btn sync-lock-pill is-locked" onclick="window.toggleActiveSynthSync('bio')" aria-pressed="true" title="Toggle remote BIO note-engine sync (click to re-sync from publisher)">BIO</button>
             <button id="btn-synth-sync-voice" type="button" class="stream-btn sync-lock-pill is-locked" onclick="window.toggleActiveSynthSync('voice')" aria-pressed="true" title="Toggle remote VOICE timbre sync (click to re-sync from publisher)">VOICE</button>
             <button id="btn-synth-sync-wiggle" type="button" class="stream-btn sync-lock-pill is-locked" onclick="window.toggleActiveSynthSync('wiggle')" aria-pressed="true" title="Toggle remote WIGGLE CC sync (click to re-sync from publisher)">WIGGLE</button>
+        </div>
+        <div id="synth-feed-artist-controls" style="display: none; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap;">
+            <span style="font-size: 9px; color: #f59e0b; font-weight: 700; letter-spacing: 0.4px; margin-right: 2px;">ARTIST</span>
+            <button id="btn-synth-artist-live" type="button" class="stream-btn" onclick="window.toggleActiveSynthArtistLive()" aria-pressed="true" title="LIVE EDIT pushes knob and preset changes straight to the plant; click to switch to local AUDITION mode" style="min-height: 22px; padding: 1px 8px; font-size: 9.5px; font-weight: 700;">● LIVE EDIT</button>
+            <button id="btn-synth-artist-push" type="button" class="stream-btn" onclick="window.pushActiveSynthToRemoteHardware(false)" title="Send current synth patch, threshold, scale, and wiggle settings to the plant right now" style="min-height: 22px; padding: 1px 8px; font-size: 9.5px; color: var(--cyan); border-color: rgba(0,240,255,0.45);">PUSH</button>
+            <button id="btn-synth-artist-save" type="button" class="stream-btn" onclick="window.pushActiveSynthToRemoteHardware(true)" title="Push and save current settings directly to the plant ESP32 NVS flash" style="min-height: 22px; padding: 1px 8px; font-size: 9.5px; color: var(--green); border-color: rgba(57,255,20,0.45);">SAVE</button>
         </div>
     </div>
 
@@ -1318,16 +1326,16 @@
 <!-- Core Engine Scripts (100% Pure Vanilla HTML/CSS/JS for Static GitHub Pages Deployment) -->
 <script src="./js/ios-midi-shim.js"></script>
 <script src="./js/ios-ble-shim.js"></script>
-<script src="./js/syncCore.js"></script>
+<script src="./js/syncCore.js?v=19f"></script>
 <script src="./js/globals.js"></script>
 <script src="./js/audioEngine.js"></script>
-<script src="./js/uiController.js"></script>
+<script src="./js/uiController.js?v=19f"></script>
 <script src="./js/visualizer.js"></script>
-<script src="./js/bleMidi.js"></script>
-<script src="./js/usbSerial.js"></script>
-<script src="./js/mqttFeeds.js"></script>
+<script src="./js/bleMidi.js?v=19f"></script>
+<script src="./js/usbSerial.js?v=19f"></script>
+<script src="./js/mqttFeeds.js?v=19f"></script>
 <script src="./js/dataStreamer.js"></script>
-<script src="./js/streamPortalUI.js"></script>
+<script src="./js/streamPortalUI.js?v=19f"></script>
 <script src="./js/pwa.js"></script>
 <script src="./js/main.js"></script>
 <script src="./js/flasher.js"></script>
