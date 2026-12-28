@@ -4,14 +4,37 @@
  */
 
 window.syncTimers = {};
+window.voiceSyncTimers = {};
+
 window.debouncedHardwareSync = function(chIdx) {
+    if (window.isSyncingFromHardware || window.isApplyingRemotePatch || window.isBootstrappingPresets) return;
     if (typeof window.isHardwareConnected === 'function' ? !window.isHardwareConnected() : !window.bleTxCharacteristic) return;
+    if (window._connectedHwChannelCount === 1 && chIdx !== 0) return;
     clearTimeout(window.syncTimers[chIdx]);
     window.syncTimers[chIdx] = setTimeout(() => {
+        if (window.isSyncingFromHardware || window.isApplyingRemotePatch) return;
         if (typeof window.syncParamsToHardware === 'function') {
             window.syncParamsToHardware(chIdx);
         }
-    }, 100); 
+    }, 120);
+};
+
+window.debouncedHardwareVoiceSync = function(chIdx, delayMs = 240) {
+    if (window.isSyncingFromHardware || window.isApplyingRemotePatch || window.isBootstrappingPresets) return;
+    if (typeof window.isHardwareConnected === 'function' ? !window.isHardwareConnected() : !window.bleTxCharacteristic) return;
+    if (window._connectedHwChannelCount === 1 && chIdx !== 0) return;
+    clearTimeout(window.voiceSyncTimers[chIdx]);
+    window.voiceSyncTimers[chIdx] = setTimeout(() => {
+        if (window.isSyncingFromHardware || window.isApplyingRemotePatch) return;
+        const sc = window.synthChannels && window.synthChannels[chIdx];
+        if (!sc || !sc.params) return;
+        const effName = (sc.patchName || 'INIT') + (sc.isDirty ? '*' : '');
+        if (typeof window.sendHardwareVoicePatch === 'function') {
+            window.sendHardwareVoicePatch(chIdx, sc.params, effName);
+        } else if (typeof window.sendHardwareVoice === 'function') {
+            window.sendHardwareVoice(chIdx, effName);
+        }
+    }, Math.max(80, Number(delayMs) || 240));
 };
 
 let hwNoticeTimer = null;
@@ -49,18 +72,31 @@ window.refreshHardwareStatusUI = function() {
 
     const anyConnected = usbActive || bleActive;
 
-    // 1. Top Toolbar CONNECT Pill
+    // 1. Top Toolbar CONNECT Pill (with passive NVS auto-save state)
+    const nvsStatus = (window.hwNvsState && window.hwNvsState.status) ? window.hwNvsState.status : 'saved';
     const dot = document.getElementById('hw-conn-dot');
     const lbl = document.getElementById('hw-conn-label');
     if (dot) {
         dot.className = anyConnected ? 'status-online' : 'status-offline';
+        if (anyConnected && nvsStatus === 'pending_nvs') {
+            dot.style.color = 'var(--yellow, #ffd166)';
+        } else if (anyConnected && nvsStatus === 'syncing') {
+            dot.style.color = 'var(--cyan, #00f0ff)';
+        } else {
+            dot.style.color = '';
+        }
     }
     if (lbl) {
-        if (usbActive && bleActive) lbl.textContent = 'USB+BLE';
-        else if (usbActive) lbl.textContent = 'USB LIVE';
-        else if (bleActive) lbl.textContent = 'BLE LIVE';
-        else if (usbConnecting || bleConnecting) lbl.textContent = 'LINKING';
-        else lbl.textContent = 'CONNECT';
+        const transportTag = (usbActive && bleActive) ? 'USB+BLE' : (usbActive ? 'USB' : 'BLE');
+        if (anyConnected) {
+            if (nvsStatus === 'syncing') lbl.textContent = `${transportTag} SYNC`;
+            else if (nvsStatus === 'pending_nvs') lbl.textContent = `${transportTag} SAVING`;
+            else lbl.textContent = (usbActive && bleActive) ? 'USB+BLE' : `${transportTag} LIVE`;
+        } else if (usbConnecting || bleConnecting) {
+            lbl.textContent = 'LINKING';
+        } else {
+            lbl.textContent = 'CONNECT';
+        }
     }
 
     // 2. Connect Hub Dropdown Cards
@@ -1400,20 +1436,26 @@ function triggerLED(index) {
     window.triggerChannelLED(index);
 }
 
-window.sendHardwareVoice = function(chIdx, patchName) {
+window.sendHardwareVoice = function(chIdx, patchName, options = {}) {
+    if (window.isSyncingFromHardware || window.isApplyingRemotePatch || window.isBootstrappingPresets) return false;
     if (typeof window.isHardwareConnected === 'function' && !window.isHardwareConnected()) return false;
+    const ch = Math.max(0, Math.min(3, parseInt(chIdx, 10) || 0));
+    if (window._connectedHwChannelCount === 1 && ch !== 0) return false;
+
+    const sc = window.synthChannels && window.synthChannels[ch];
+    const cleanName = String(patchName || (sc && sc.patchName) || 'INIT').trim();
+    if (sc && sc.params && typeof window.sendHardwareVoicePatch === 'function') {
+        return window.sendHardwareVoicePatch(ch, sc.params, cleanName, options);
+    }
     if (typeof window.sendHardwareCommand !== 'function') return false;
-    const slug = String(patchName || '')
-        .trim()
-        .toLowerCase()
-        .replace(/\s+/g, '_')
-        .replace(/[^a-z0-9_-]/g, '')
-        .slice(0, 24);
-    return window.sendHardwareCommand(`VOICE:${chIdx},${slug}\n`);
+    const safeName = cleanName.replace(/[^a-zA-Z0-9 _.*-]/g, '').slice(0, 36) || 'INIT';
+    return window.sendHardwareCommand(`VOICE:${ch},${safeName}\n`);
 };
 
 // --- ADDITIVE HARDWARE SYNC PROTOCOL ---
 window.syncParamsToHardware = function(chIdx) {
+    if (window.isSyncingFromHardware || window.isApplyingRemotePatch || window.isBootstrappingPresets) return;
+    if (window._connectedHwChannelCount === 1 && chIdx !== 0) return;
     if (!synthChannels[chIdx]) return;
     const p = synthChannels[chIdx].params;
          
@@ -1453,9 +1495,6 @@ window.syncParamsToHardware = function(chIdx) {
     
     const mask = typeof window.encodeScaleMask === 'function' ? window.encodeScaleMask(p.activeScaleBits) : 0x0FFF;
     if (typeof window.sendHardwareScale === 'function') window.sendHardwareScale(chIdx, mask);
-    if (!window.isBootstrappingPresets && !window.isApplyingRemotePatch && typeof window.sendHardwareVoice === 'function') {
-    	window.sendHardwareVoice(targetCh, name);
-	}			
 };
 
 function updateActiveSynth(param, value) {
@@ -1519,7 +1558,11 @@ function updateActiveSynth(param, value) {
     synthChannels[activeSynthIndex].applyParams();
     window.markChannelDirty(activeSynthIndex);
 
-    window.debouncedHardwareSync(activeSynthIndex);
+    if (param === 'glide') {
+        window.debouncedHardwareVoiceSync(activeSynthIndex);
+    } else {
+        window.debouncedHardwareSync(activeSynthIndex);
+    }
 }
 
 // --- GLOBAL PRESETS ---
@@ -1866,8 +1909,14 @@ function loadPreset(name, options = {}) {
     syncUI();
     window.recordPerfSnapshotDelta(null, 'all');
 
-    for (let i=0; i<4; i++) {
-        if (typeof window.syncParamsToHardware === 'function') window.syncParamsToHardware(i);
+    if (!window.isBootstrappingPresets && !window.isApplyingRemotePatch && !window.isSyncingFromHardware) {
+        const maxCh = window._connectedHwChannelCount === 1 ? 1 : 4;
+        for (let i = 0; i < maxCh; i++) {
+            if (typeof window.syncParamsToHardware === 'function') window.syncParamsToHardware(i);
+            if (synthChannels[i] && typeof window.sendHardwareVoicePatch === 'function') {
+                window.sendHardwareVoicePatch(i, synthChannels[i].params, synthChannels[i].patchName || 'INIT', { force: true });
+            }
+        }
     }
 }
 
@@ -1981,6 +2030,7 @@ window.updateEnvTimeMode = function(val) {
     synthChannels[activeSynthIndex].applyParams();
     syncUI();
     window.markChannelDirty(activeSynthIndex);
+    window.debouncedHardwareVoiceSync(activeSynthIndex);
 };
 
 window.updateLfoRateMode = function(val) {
@@ -1994,7 +2044,8 @@ window.updateLfoRateMode = function(val) {
     window.recordPerfParam(activeSynthIndex + 1, `${activeLfoView}.rate`, p[activeLfoView].rate, true);
     synthChannels[activeSynthIndex].applyParams();
     syncUI();
-    window.debouncedHardwareSync(activeSynthIndex);
+    window.markChannelDirty(activeSynthIndex);
+    window.debouncedHardwareVoiceSync(activeSynthIndex);
 };
 
 function updateNestedSynth(group, param, value) {
@@ -2046,6 +2097,7 @@ function updateNestedSynth(group, param, value) {
     
     synthChannels[activeSynthIndex].applyParams();
     window.markChannelDirty(activeSynthIndex);
+    window.debouncedHardwareVoiceSync(activeSynthIndex);
 }
 
 function initKnobs() {
@@ -2529,6 +2581,10 @@ function saveChannelPreset(ch, forceNew = false) {
     synthChannels[targetCh].isDirty = false;
     updateChannelPresetDropdowns();
     if (select) select.value = name;
+    window.recordPerfSnapshotDelta(targetCh, 'voicePreset');
+    if (typeof window.sendHardwareVoicePatch === 'function') {
+        window.sendHardwareVoicePatch(targetCh, synthChannels[targetCh].params, name, { force: true });
+    }
     window.showHardwareNotice(`Saved CH ${targetCh + 1} patch "${name}".`, 2200);
 
     setTimeout(() => {
@@ -2633,9 +2689,13 @@ function loadChannelPreset(ch, name, options = {}) {
     if (typeof window.syncMixerControlsUI === 'function') window.syncMixerControlsUI();
     window.recordPerfSnapshotDelta(targetCh, includeBio ? 'all' : 'voicePreset');
 
-	if (!window.isBootstrappingPresets && !window.isApplyingRemotePatch && typeof window.sendHardwareVoice === 'function') {
-    	window.sendHardwareVoice(targetCh, name);
-	}	
+    if (!window.isBootstrappingPresets && !window.isApplyingRemotePatch && !window.isSyncingFromHardware) {
+        if (typeof window.sendHardwareVoicePatch === 'function') {
+            window.sendHardwareVoicePatch(targetCh, synthChannels[targetCh].params, name, { force: true });
+        } else if (typeof window.sendHardwareVoice === 'function') {
+            window.sendHardwareVoice(targetCh, name);
+        }
+    }
 
     setTimeout(() => {
         const widget = document.getElementById('active-voice-preset-widget');

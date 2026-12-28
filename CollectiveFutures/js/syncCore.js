@@ -911,6 +911,12 @@
     if (parts.length === 3 && parts[1] === 'listeners') {
       return { root: MQTT_ROOT, kind: 'listener', clientId: parts[2] };
     }
+    if (parts.length === 3 && parts[1] === 'perms') {
+      return { root: MQTT_ROOT, kind: 'perms', namespace: 'featured', username: parts[2] };
+    }
+    if (parts.length === 4 && (parts[1] === 'feeds' || parts[1] === 'featured') && parts[2] === '_perms') {
+      return { root: MQTT_ROOT, kind: 'perms', namespace: parts[1], username: parts[3] };
+    }
     if (parts.length >= 4 && (parts[1] === 'feeds' || parts[1] === 'featured')) {
       return {
         root: MQTT_ROOT,
@@ -1391,7 +1397,8 @@
       cc: cfg.cc,
       rng: Math.round(cfg.range * 100),
       off: Math.round(cfg.offset * 100),
-      sm: Math.round(cfg.smooth * 100)
+      sm: Math.round(cfg.smooth * 100),
+      tgt: cfg.target
     };
     return {
       ch,
@@ -1562,6 +1569,275 @@
   }
 
   // =========================================================================
+  // COMPACT VOICE PATCH ("vp") CODEC FOR ESP32 NVS, BLE/USB & MQTT /config
+  // =========================================================================
+  const COMPACT_WAVE_TO_SHORT = Object.freeze({
+    sawtooth: 'saw',
+    square: 'sqr',
+    triangle: 'tri',
+    sine: 'sin',
+    noise: 'noi',
+    drums: 'drm'
+  });
+  const COMPACT_SHORT_TO_WAVE = Object.freeze({
+    saw: 'sawtooth',
+    sqr: 'square',
+    tri: 'triangle',
+    sin: 'sine',
+    noi: 'noise',
+    drm: 'drums',
+    sawtooth: 'sawtooth',
+    square: 'square',
+    triangle: 'triangle',
+    sine: 'sine',
+    noise: 'noise',
+    drums: 'drums'
+  });
+
+  const COMPACT_LFO_TO_SHORT = Object.freeze({
+    sine: 'sin',
+    square: 'sqr',
+    triangle: 'tri',
+    sawtooth: 'saw',
+    rampdown: 'rmp',
+    random: 'rnd'
+  });
+  const COMPACT_SHORT_TO_LFO = Object.freeze({
+    sin: 'sine',
+    sqr: 'square',
+    tri: 'triangle',
+    saw: 'sawtooth',
+    rmp: 'rampdown',
+    rnd: 'random',
+    sine: 'sine',
+    square: 'square',
+    triangle: 'triangle',
+    sawtooth: 'sawtooth',
+    rampdown: 'rampdown',
+    random: 'random'
+  });
+
+  function roundCompact(val, decimals = 3, fallback = 0) {
+    const n = Number(val);
+    if (!isFinite(n)) return fallback;
+    const p = Math.pow(10, decimals);
+    return Math.round(n * p) / p;
+  }
+
+  function sanitizeHardwareVoiceName(rawName) {
+    return String(rawName || '')
+      .trim()
+      .replace(/[^a-zA-Z0-9 _.*-]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 36);
+  }
+
+  function encodeCompactVoicePatch(rawParams) {
+    const p = (rawParams && rawParams.params && typeof rawParams.params === 'object')
+      ? rawParams.params
+      : (rawParams && typeof rawParams === 'object' ? rawParams : {});
+
+    // Idempotent: if already a compact vp object, normalize and return cleanly
+    if (p.v === 1 && p.w !== undefined && Array.isArray(p.f)) {
+      return JSON.parse(JSON.stringify(p));
+    }
+
+    const osc1 = (p.sources && p.sources.osc1) || {};
+    const noise = (p.sources && p.sources.noise) || {};
+    const flt = p.filter || {};
+    const fx = p.fx || {};
+
+    const encEnv = (e, defAtk, defDec, defSus, defRel, defAmt) => {
+      const src = e || {};
+      return [
+        roundCompact(src.atk !== undefined ? src.atk : defAtk, 3, defAtk),
+        roundCompact(src.dec !== undefined ? src.dec : defDec, 3, defDec),
+        roundCompact(src.sus !== undefined ? src.sus : defSus, 3, defSus),
+        roundCompact(src.rel !== undefined ? src.rel : defRel, 3, defRel),
+        roundCompact(src.amt !== undefined ? src.amt : defAmt, 3, defAmt),
+        src.timeMode === 'ext' ? 1 : 0
+      ];
+    };
+
+    const encLfo = (l) => {
+      const src = l || {};
+      const sh = COMPACT_LFO_TO_SHORT[src.shape] || 'sin';
+      return [
+        sh,
+        roundCompact(src.rate !== undefined ? src.rate : 2.0, 2, 2.0),
+        roundCompact(src.depth !== undefined ? src.depth : 0, 3, 0),
+        src.rateMode === 'hi' ? 1 : 0
+      ];
+    };
+
+    const rawWave = String(osc1.type || 'sawtooth').toLowerCase();
+    const waveCode = COMPACT_WAVE_TO_SHORT[rawWave] || 'saw';
+
+    return {
+      v: 1,
+      w: waveCode,
+      g: roundCompact(p.glide !== undefined ? p.glide : 0, 3, 0),
+      ol: roundCompact(osc1.level !== undefined ? osc1.level : 1.0, 2, 1.0),
+      nl: roundCompact(noise.level !== undefined ? noise.level : 0.0, 2, 0.0),
+      f: [
+        Math.round(Math.max(20, Math.min(20000, Number(flt.cutoff !== undefined ? flt.cutoff : 8000) || 8000))),
+        roundCompact(flt.res !== undefined ? flt.res : 2.0, 2, 2.0)
+      ],
+      ae: encEnv(p.ampEnv, 0.01, 0.12, 1.0, 0.12, 1.0),
+      fe: encEnv(p.filterEnv, 0.02, 0.18, 0.75, 0.22, 0.35),
+      pe: encEnv(p.pitchEnv, 0.0, 0.0, 0.0, 0.0, 0.0),
+      pl: encLfo(p.pitchLfo),
+      fl: encLfo(p.filterLfo),
+      al: encLfo(p.ampLfo),
+      x: [
+        roundCompact(fx.drv !== undefined ? fx.drv : 0, 3, 0),
+        Math.round(Math.max(0, Math.min(100, Number(fx.drvGrit !== undefined ? fx.drvGrit : 10) || 10))),
+        Math.round(Math.max(100, Math.min(15000, Number(fx.drvTone !== undefined ? fx.drvTone : 2000) || 2000))),
+        roundCompact(fx.drvLvl !== undefined ? fx.drvLvl : 1.0, 2, 1.0),
+        roundCompact(fx.dly !== undefined ? fx.dly : 0, 3, 0),
+        roundCompact(fx.rev !== undefined ? fx.rev : 0, 3, 0)
+      ]
+    };
+  }
+
+  function decodeCompactVoicePatch(vp, baseDefaults = null) {
+    if (!vp || typeof vp !== 'object') return null;
+    // Already expanded voice params object
+    if (vp.sources && typeof vp.sources === 'object' && vp.filter && typeof vp.filter === 'object') {
+      return JSON.parse(JSON.stringify(vp));
+    }
+
+    const base = (baseDefaults && typeof baseDefaults === 'object') ? baseDefaults : {};
+    const decEnv = (arr, fallback) => {
+      const fb = fallback || { atk: 0.01, dec: 0.12, sus: 1.0, rel: 0.12, amt: 1.0, timeMode: 'norm' };
+      if (!Array.isArray(arr) || arr.length < 4) return Object.assign({}, fb);
+      return {
+        atk: isFinite(Number(arr[0])) ? Number(arr[0]) : fb.atk,
+        dec: isFinite(Number(arr[1])) ? Number(arr[1]) : fb.dec,
+        sus: isFinite(Number(arr[2])) ? Number(arr[2]) : fb.sus,
+        rel: isFinite(Number(arr[3])) ? Number(arr[3]) : fb.rel,
+        amt: (arr.length > 4 && isFinite(Number(arr[4]))) ? Number(arr[4]) : fb.amt,
+        timeMode: arr[5] ? 'ext' : 'norm'
+      };
+    };
+
+    const decLfo = (arr, fallback) => {
+      const fb = fallback || { shape: 'sine', rate: 2.0, rateMode: 'lo', depth: 0 };
+      if (!Array.isArray(arr) || arr.length < 3) return Object.assign({}, fb);
+      const shape = COMPACT_SHORT_TO_LFO[String(arr[0] || 'sin')] || 'sine';
+      return {
+        shape,
+        rate: isFinite(Number(arr[1])) ? Number(arr[1]) : fb.rate,
+        depth: isFinite(Number(arr[2])) ? Number(arr[2]) : fb.depth,
+        rateMode: arr[3] ? 'hi' : 'lo'
+      };
+    };
+
+    const waveType = COMPACT_SHORT_TO_WAVE[String(vp.w || 'saw')] || 'sawtooth';
+    const fltArr = Array.isArray(vp.f) ? vp.f : [];
+    const fxArr = Array.isArray(vp.x) ? vp.x : [];
+
+    return {
+      glide: isFinite(Number(vp.g)) ? Number(vp.g) : (base.glide !== undefined ? base.glide : 0.0),
+      sources: {
+        osc1: {
+          type: waveType,
+          level: isFinite(Number(vp.ol)) ? Number(vp.ol) : 1.0
+        },
+        noise: {
+          level: isFinite(Number(vp.nl)) ? Number(vp.nl) : 0.0
+        }
+      },
+      filter: {
+        cutoff: isFinite(Number(fltArr[0])) ? Number(fltArr[0]) : ((base.filter && base.filter.cutoff) || 8000),
+        res: isFinite(Number(fltArr[1])) ? Number(fltArr[1]) : ((base.filter && base.filter.res) || 2)
+      },
+      ampEnv: decEnv(vp.ae, base.ampEnv || { atk: 0.01, dec: 0.12, sus: 1.0, rel: 0.12, amt: 1.0, timeMode: 'norm' }),
+      filterEnv: decEnv(vp.fe, base.filterEnv || { atk: 0.02, dec: 0.18, sus: 0.75, rel: 0.22, amt: 0.35, timeMode: 'norm' }),
+      pitchEnv: decEnv(vp.pe, base.pitchEnv || { atk: 0.0, dec: 0.0, sus: 0.0, rel: 0.0, amt: 0.0, timeMode: 'norm' }),
+      pitchLfo: decLfo(vp.pl, base.pitchLfo),
+      filterLfo: decLfo(vp.fl, base.filterLfo),
+      ampLfo: decLfo(vp.al, base.ampLfo),
+      fx: {
+        drv: isFinite(Number(fxArr[0])) ? Number(fxArr[0]) : 0,
+        drvGrit: isFinite(Number(fxArr[1])) ? Number(fxArr[1]) : 10,
+        drvTone: isFinite(Number(fxArr[2])) ? Number(fxArr[2]) : 2000,
+        drvLvl: isFinite(Number(fxArr[3])) ? Number(fxArr[3]) : 1.0,
+        dly: isFinite(Number(fxArr[4])) ? Number(fxArr[4]) : 0,
+        rev: isFinite(Number(fxArr[5])) ? Number(fxArr[5]) : 0
+      }
+    };
+  }
+
+  function buildHardwareVoicePatchCommand(chIdx, rawParams, patchName = 'INIT') {
+    const ch = Math.max(0, Math.min(3, parseInt(chIdx, 10) || 0));
+    const cleanName = sanitizeHardwareVoiceName(patchName) || 'INIT';
+    const vp = encodeCompactVoicePatch(rawParams);
+    const json = JSON.stringify(vp);
+    return {
+      ch,
+      patchName: cleanName,
+      vp,
+      json,
+      command: `VPATCH:${ch},${cleanName}|${json}\n`
+    };
+  }
+
+  function buildRemoteCtrlSetPayload(options = {}) {
+    const opts = options || {};
+    const out = { cmd: 'set' };
+
+    if (opts.bio && typeof opts.bio === 'object') {
+      const b = opts.bio;
+      if (b.threshold !== undefined && isFinite(Number(b.threshold))) out.th = roundCompact(Math.max(1.0, Math.min(10.0, Number(b.threshold))), 2, 2.0);
+      if (b.sampleSize !== undefined && isFinite(Number(b.sampleSize))) out.win = Math.max(10, Math.min(100, Math.round(Number(b.sampleSize))));
+      if (b.density !== undefined && isFinite(Number(b.density))) out.den = Math.max(0, Math.min(100, Math.round(Number(b.density))));
+      if (b.minNote !== undefined && isFinite(Number(b.minNote))) out.min = Math.max(0, Math.min(127, Math.round(Number(b.minNote))));
+      if (b.maxNote !== undefined && isFinite(Number(b.maxNote))) out.max = Math.max(0, Math.min(127, Math.round(Number(b.maxNote))));
+      if (b.velMin !== undefined && isFinite(Number(b.velMin))) out.vMin = Math.max(0, Math.min(127, Math.round(Number(b.velMin))));
+      if (b.velMax !== undefined && isFinite(Number(b.velMax))) out.vMax = Math.max(0, Math.min(127, Math.round(Number(b.velMax))));
+      if (b.spread !== undefined && isFinite(Number(b.spread))) out.spr = Math.max(0, Math.min(100, Math.round(Number(b.spread))));
+      if (b.durMult !== undefined && isFinite(Number(b.durMult))) out.dur = roundCompact(Math.max(0.1, Math.min(5.0, Number(b.durMult))), 2, 1.5);
+      if (b.quantize !== undefined && isFinite(Number(b.quantize))) out.qtz = Math.max(0, Math.min(8, Math.round(Number(b.quantize))));
+      if (b.bpm !== undefined && isFinite(Number(b.bpm))) out.bpm = Math.max(60, Math.min(240, Math.round(Number(b.bpm))));
+      if (b.voices !== undefined && isFinite(Number(b.voices))) out.poly = Math.max(1, Math.min(8, Math.round(Number(b.voices))));
+      if (b.stealMode !== undefined || b.steal !== undefined) {
+        const st = String(b.stealMode || b.steal || 'oldest');
+        out.stl = st === 'oldest' ? 0 : (st === 'lowest' ? 1 : (st === 'highest' ? 2 : 3));
+      }
+      if (b.legato !== undefined) out.leg = b.legato ? 1 : 0;
+      if (b.activeScaleBits !== undefined) {
+        out.mask = encodeScaleMask(b.activeScaleBits);
+      } else if (b.scaleMask !== undefined) {
+        out.mask = Number(b.scaleMask) & 0x0FFF;
+      }
+    }
+
+    if (opts.wiggle && typeof opts.wiggle === 'object') {
+      const w = normalizeWiggleConfig(opts.wiggle);
+      out.wEn = w.enabled ? 1 : 0;
+      out.wCc = w.cc;
+      out.wRng = Math.round(w.range * 100);
+      out.wOff = Math.round(w.offset * 100);
+      out.wSm = Math.round(w.smooth * 100);
+      out.wTgt = w.target;
+    }
+
+    if (opts.voiceName !== undefined) {
+      out.voice = sanitizeHardwareVoiceName(opts.voiceName) || 'INIT';
+    }
+    if (opts.voiceParams && typeof opts.voiceParams === 'object') {
+      out.vp = encodeCompactVoicePatch(opts.voiceParams);
+    }
+    if (opts.save) {
+      out.save = 1;
+    }
+
+    return out;
+  }
+
+  // =========================================================================
   // HARDWARE / RETAINED /config NORMALIZATION & LISTENER NOTE TRANSFORMER
   // =========================================================================
   const STEAL_INDEX_MAP = ['oldest', 'lowest', 'highest', 'none'];
@@ -1688,9 +1964,16 @@
         if (typeof v === 'string') {
           voice[i] = { preset: v.trim(), params: null };
         } else if (typeof v === 'object') {
+          let expandedParams = null;
+          if (v.params && typeof v.params === 'object') {
+            expandedParams = JSON.parse(JSON.stringify(v.params));
+          } else if (v.vp && typeof v.vp === 'object') {
+            expandedParams = decodeCompactVoicePatch(v.vp);
+          }
           voice[i] = {
             preset: String(v.preset || v.patchName || '').trim().slice(0, 36),
-            params: (v.params && typeof v.params === 'object') ? JSON.parse(JSON.stringify(v.params)) : null
+            params: expandedParams,
+            vp: (v.vp && typeof v.vp === 'object') ? JSON.parse(JSON.stringify(v.vp)) : null
           };
         }
       }
@@ -1807,6 +2090,7 @@
     triangle: 'Tri',
     sawtooth: 'Saw',
     square: 'Sqr',
+    noise: 'Noi',
     drums: 'Drums'
   };
 
@@ -2058,7 +2342,9 @@
         const plantInfo = plantsArr[rCh] || null;
         const patchSummary = patchObj
           ? summarizePatch(patchObj)
-          : (voiceObj && voiceObj.preset ? voiceObj.preset : '');
+          : (voiceObj
+              ? (voiceObj.preset || (voiceObj.params ? summarizePatch(voiceObj) : ''))
+              : '');
 
         const rowSpecies = (plantInfo && (plantInfo.species || plantInfo.name)) || feed.plantSummary || feed.species || '';
 
@@ -2476,6 +2762,11 @@
     isReservedHardwareConfigCC,
     normalizeWiggleConfig,
     buildHardwareWiggleConfigCommand,
+    sanitizeHardwareVoiceName,
+    encodeCompactVoicePatch,
+    decodeCompactVoicePatch,
+    buildHardwareVoicePatchCommand,
+    buildRemoteCtrlSetPayload,
     computeTanhFlow,
     shapeWiggleValue,
     BioFlowInterpolator,

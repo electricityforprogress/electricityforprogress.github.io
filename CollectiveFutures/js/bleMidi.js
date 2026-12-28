@@ -221,26 +221,85 @@ window.processBleQueue = async function() {
     }
 };
 
+// --- HARDWARE-WINS-ON-CONNECT SYNC GUARD ---
+// Suppresses outgoing parameter writes (C:, S:, VOICE:, VPATCH:, WIGGLE:) while
+// waiting for the Kit's initial SYNC state dump so a new phone/browser never
+// clobbers the plant's saved NVS sound with factory defaults.
+window.isSyncingFromHardware = false;
+window._hwSyncWindowTimer = null;
+window._lastSentVpatchCmd = ['', '', '', ''];
+window._connectedHwChannelCount = 1;
+
+window.beginHardwareStateSyncWindow = function(timeoutMs = 3500) {
+    window.isSyncingFromHardware = true;
+    window._hwStateSynced = false;
+    window._lastSentVpatchCmd = ['', '', '', ''];
+    clearTimeout(window._hwSyncWindowTimer);
+    if (window.hwNvsState) {
+        window.hwNvsState.status = 'syncing';
+        if (typeof window.refreshHardwareStatusUI === 'function') window.refreshHardwareStatusUI();
+    }
+    window._hwSyncWindowTimer = setTimeout(() => {
+        window.isSyncingFromHardware = false;
+        if (window.hwNvsState && window.hwNvsState.status === 'syncing') {
+            window.hwNvsState.status = 'saved';
+            if (typeof window.refreshHardwareStatusUI === 'function') window.refreshHardwareStatusUI();
+        }
+    }, Math.max(800, Number(timeoutMs) || 3500));
+};
+
+window.endHardwareStateSyncWindow = function() {
+    clearTimeout(window._hwSyncWindowTimer);
+    window._hwSyncWindowTimer = null;
+    window.isSyncingFromHardware = false;
+};
+
+// Automatically arm the Kit-wins sync guard whenever USB Serial connects or disconnects
+window.addEventListener('bioquad_usb_status', (e) => {
+    const st = e && e.detail ? e.detail.state : '';
+    if (st === 'connected') {
+        window.beginHardwareStateSyncWindow(3500);
+    } else if (st === 'disconnected' || st === 'error') {
+        if (!window.activeBleDevice || !window.activeBleDevice.gatt || !window.activeBleDevice.gatt.connected) {
+            window.endHardwareStateSyncWindow();
+        }
+    }
+});
+
 window.markHardwarePendingNvs = function() {
     if (!window.hwNvsState) return;
     if (typeof window.isHardwareConnected === 'function' && window.isHardwareConnected()) {
         window.hwNvsState.status = 'pending_nvs';
         window.hwNvsState.transport = (window.usbHardware && window.usbHardware.isConnected) ? 'usb' : 'ble';
         clearTimeout(window.hwNvsState.nvsCommitTimer);
-        // Firmware auto-commits dirty NVS after 3000ms of inactivity
+        // Kit v019f auto-commits dirty NVS after 4000ms of inactivity
         window.hwNvsState.nvsCommitTimer = setTimeout(() => {
             if (window.hwNvsState && window.hwNvsState.status === 'pending_nvs') {
                 window.hwNvsState.status = 'saved';
                 window.hwNvsState.lastSavedAt = Date.now();
                 if (typeof window.refreshHardwareStatusUI === 'function') window.refreshHardwareStatusUI();
             }
-        }, 3200);
+        }, 4300);
         if (typeof window.refreshHardwareStatusUI === 'function') window.refreshHardwareStatusUI();
     }
 };
 
+function isMutatingHardwareCmd(cmdStr) {
+    const s = String(cmdStr || '').trim();
+    return (
+        s.startsWith('C:') ||
+        s.startsWith('S:') ||
+        s.startsWith('VOICE:') ||
+        s.startsWith('VPATCH:') ||
+        s.startsWith('WIGGLE:')
+    );
+}
+
 window.sendHardwareCommand = function(cmd) {
     const normalized = cmd.endsWith('\n') ? cmd : (cmd + '\n');
+    if (window.isSyncingFromHardware && isMutatingHardwareCmd(normalized)) {
+        return false;
+    }
     if (window.usbHardware && window.usbHardware.isConnected) {
         window.usbHardware.sendCommand(normalized);
         return true;
@@ -254,27 +313,60 @@ window.sendHardwareCommand = function(cmd) {
 };
 
 window.sendHardwareCC = function(ch, cc, val) {
+    if (window.isSyncingFromHardware || window.isApplyingRemotePatch) return;
     if (window.sendHardwareCommand(`C:${ch},${cc},${Math.round(val)}\n`)) {
         window.markHardwarePendingNvs();
     }
 };
 
 window.sendHardwareScale = function(ch, mask) {
+    if (window.isSyncingFromHardware || window.isApplyingRemotePatch) return;
     if (window.sendHardwareCommand(`S:${ch},${mask}\n`)) {
         window.markHardwarePendingNvs();
     }
 };
 
+window.sendHardwareVoicePatch = function(chIdx, rawParams, patchName, options = {}) {
+    if (window.isSyncingFromHardware || window.isApplyingRemotePatch || window.isBootstrappingPresets) return false;
+    if (typeof window.isHardwareConnected === 'function' && !window.isHardwareConnected()) return false;
+    const ch = Math.max(0, Math.min(3, parseInt(chIdx, 10) || 0));
+    if (window._connectedHwChannelCount === 1 && ch !== 0) return false;
+
+    const Core = window.BioListenerCore || window.BioQuadCore;
+    let cmd = '';
+    if (Core && typeof Core.buildHardwareVoicePatchCommand === 'function') {
+        const built = Core.buildHardwareVoicePatchCommand(ch, rawParams, patchName || 'INIT');
+        cmd = built.command;
+    } else {
+        const slug = String(patchName || 'INIT').trim().replace(/[^a-zA-Z0-9 _.*-]/g, '').slice(0, 36);
+        cmd = `VOICE:${ch},${slug}\n`;
+    }
+
+    if (!options.force && window._lastSentVpatchCmd[ch] === cmd) {
+        return false;
+    }
+    if (window.sendHardwareCommand(cmd)) {
+        window._lastSentVpatchCmd[ch] = cmd;
+        window.markHardwarePendingNvs();
+        return true;
+    }
+    return false;
+};
+
 window.saveHardwareNVS = function() {
     if (!window.isHardwareConnected || !window.isHardwareConnected()) {
         if (typeof window.showHardwareNotice === 'function') {
-            window.showHardwareNotice('Connect your bioQuad ESP32 via USB Serial or BLE GATT first to commit parameters to hardware NVS.');
+            window.showHardwareNotice('Connect your Biodata ESP32 via USB Serial or BLE GATT first to commit parameters to hardware NVS.');
         }
         return false;
     }
-    for (let ch = 0; ch < 4; ch++) {
+    const maxCh = window._connectedHwChannelCount === 1 ? 1 : 4;
+    for (let ch = 0; ch < maxCh; ch++) {
         if (typeof window.syncParamsToHardware === 'function') {
             window.syncParamsToHardware(ch);
+        }
+        if (window.synthChannels && window.synthChannels[ch]) {
+            window.sendHardwareVoicePatch(ch, window.synthChannels[ch].params, window.synthChannels[ch].patchName || 'INIT', { force: true });
         }
     }
     window.sendHardwareCommand('SAVE\n');
@@ -524,6 +616,9 @@ window.connectBLE = async function() {
             window.bleIsConnecting = false;
             window.bleStatusState = 'idle';
             if (!window.usbHardware || !window.usbHardware.isConnected) {
+                window.endHardwareStateSyncWindow();
+            }
+            if (!window.usbHardware || !window.usbHardware.isConnected) {
                 window.hwNetStatus = null;
                 window.localHwEnvSensor = null;
                 if (window.chData) {
@@ -603,7 +698,7 @@ window.connectBLE = async function() {
         }
 
         window._hwNetInitialSynced = false;
-        window._hwStateSynced = false;
+        window.beginHardwareStateSyncWindow(3500);
         const sendBleInitSync = () => {
             if (window.bleTxCharacteristic && !isBleMidiMode && window.activeBleDevice && window.activeBleDevice.gatt && window.activeBleDevice.gatt.connected) {
                 window.bleTxQueue.push(`EPOCH:${Date.now()}\n`);
@@ -688,7 +783,15 @@ window.processBiodata = function(payload, source = 'ble') {
         if (typeof window.refreshHardwareNetUI === 'function') window.refreshHardwareNetUI(false);
         return;
     }
-    if (payload.type === 'usb_mode' || payload.type === 'pong') {
+    if (
+        payload.type === 'usb_mode' ||
+        payload.type === 'pong' ||
+        payload.type === 'ident' ||
+        payload.type === 'led_cfg' ||
+        payload.type === 'voice_cfg' ||
+        payload.type === 'vpatch_cfg' ||
+        payload.type === 'wiggle_cfg'
+    ) {
         if (typeof window.refreshHardwareStatusUI === 'function') window.refreshHardwareStatusUI();
         return;
     }
@@ -976,11 +1079,18 @@ window.processBiodata = function(payload, source = 'ble') {
     // --- PARSE HARDWARE STATE SYNC ---
     if (payload.type === 'state') {
         window._hwStateSynced = true;
+        const isSingleChHw = (payload.channels === 1 || payload.hwType === 'kit');
+        window._connectedHwChannelCount = isSingleChHw ? 1 : 4;
+
         if ((!window.synthChannels || !window.synthChannels[chIdx]) && typeof window.ensureSynths === 'function') {
             window.ensureSynths();
         }
-        if (!window.synthChannels || !window.synthChannels[chIdx]) return;
+        if (!window.synthChannels || !window.synthChannels[chIdx]) {
+            window.endHardwareStateSyncWindow();
+            return;
+        }
 
+        const Core = window.BioListenerCore || window.BioQuadCore;
         const feeds = window.bioListenerFeeds || window.bioquadFeeds;
         // If this physical hardware channel was previously routed to a remote MQTT stream,
         // clear the remote route so the connected ESP32 owns this channel immediately.
@@ -990,16 +1100,38 @@ window.processBiodata = function(payload, source = 'ble') {
 
         window.isApplyingRemotePatch = true;
         try {
-            // 1. Apply saved synth voice preset FIRST so hardware NVS bio parameters below take precedence
-            if (typeof payload.voice === 'string') {
+            // 1. Apply active synth voice patch FIRST so hardware NVS bio parameters below take precedence.
+            //    Prefer embedded compact `vp` JSON (works on a brand-new phone with zero saved presets),
+            //    falling back to preset-name lookup for older firmware or fresh NVS.
+            const rawVoiceName = (typeof payload.voice === 'string' && payload.voice.trim()) ? payload.voice.trim() : '';
+            let voiceSection = null;
+            let voicePatchName = rawVoiceName || 'INIT';
+
+            if (payload.vp && typeof payload.vp === 'object' && Core && typeof Core.decodeCompactVoicePatch === 'function') {
+                const decodedVoice = Core.decodeCompactVoicePatch(payload.vp, window.defaultParams);
+                if (decodedVoice) {
+                    voiceSection = { patchName: voicePatchName, params: decodedVoice };
+                }
+            }
+            if (!voiceSection && typeof payload.voice === 'string') {
                 const resolved = (feeds && typeof feeds.resolveRemoteVoicePatch === 'function')
                     ? feeds.resolveRemoteVoicePatch({ preset: payload.voice, params: null }, chIdx)
                     : null;
                 if (resolved) {
-                    if (typeof window.applyRemoteConfigSectionToChannel === 'function') {
-                        window.applyRemoteConfigSectionToChannel(chIdx, resolved, 'voice', resolved.patchName);
-                    } else if (feeds && typeof feeds._applySectionToChannel === 'function') {
-                        feeds._applySectionToChannel(chIdx, resolved, 'voice', resolved.patchName);
+                    voiceSection = resolved;
+                    voicePatchName = resolved.patchName || voicePatchName;
+                }
+            }
+            if (voiceSection) {
+                if (typeof window.applyRemoteConfigSectionToChannel === 'function') {
+                    window.applyRemoteConfigSectionToChannel(chIdx, voiceSection, 'voice', voicePatchName);
+                } else if (feeds && typeof feeds._applySectionToChannel === 'function') {
+                    feeds._applySectionToChannel(chIdx, voiceSection, 'voice', voicePatchName);
+                }
+                if (window.synthChannels[chIdx]) {
+                    window.synthChannels[chIdx].isDirty = voicePatchName.endsWith('*');
+                    if (voicePatchName.endsWith('*')) {
+                        window.synthChannels[chIdx].patchName = voicePatchName.slice(0, -1).trim() || 'INIT';
                     }
                 }
             }
@@ -1030,7 +1162,7 @@ window.processBiodata = function(payload, source = 'ble') {
             if (payload.stl === 0) p.stealMode = 'oldest';
             else if (payload.stl === 1) p.stealMode = 'lowest';
             else if (payload.stl === 2) p.stealMode = 'highest';
-            else if (payload.stl === 3) p.stealMode = 'env';
+            else if (payload.stl === 3) p.stealMode = 'none';
             p.steal = p.stealMode;
 
             if (payload.scl !== undefined) {
@@ -1055,19 +1187,40 @@ window.processBiodata = function(payload, source = 'ble') {
 
             window.synthChannels[chIdx].applyParams();
 
-            // 3. Apply hardware Wiggly CC settings if present
+            // 3. Apply hardware Wiggly CC settings (including synth target) if present
             if (payload.wiggle && typeof payload.wiggle === 'object' && feeds && typeof feeds.setChannelWiggleConfig === 'function') {
                 const wg = payload.wiggle;
-                feeds.setChannelWiggleConfig(chIdx, {
+                const nextWiggle = {
                     enabled: Boolean(wg.en),
                     cc: wg.cc !== undefined ? Number(wg.cc) : 74,
                     range: wg.rng !== undefined ? Number(wg.rng) / 100 : 1.0,
                     offset: wg.off !== undefined ? Number(wg.off) / 100 : 0.0,
                     smooth: wg.sm !== undefined ? Number(wg.sm) / 100 : 0.5
-                }, { fromRemote: true, syncHardware: false });
+                };
+                if (typeof wg.tgt === 'string' && wg.tgt.trim()) {
+                    nextWiggle.target = wg.tgt.trim();
+                } else if (typeof wg.target === 'string' && wg.target.trim()) {
+                    nextWiggle.target = wg.target.trim();
+                }
+                feeds.setChannelWiggleConfig(chIdx, nextWiggle, { fromRemote: true, syncHardware: false });
+            }
+
+            // Seed dedup cache so we do not echo the freshly loaded voice patch back to the Kit
+            if (Core && typeof Core.buildHardwareVoicePatchCommand === 'function') {
+                const scNow = window.synthChannels[chIdx];
+                const effName = (scNow.patchName || 'INIT') + (scNow.isDirty ? '*' : '');
+                window._lastSentVpatchCmd[chIdx] = Core.buildHardwareVoicePatchCommand(chIdx, scNow.params, effName).command;
+            }
+
+            if (typeof window.recordPerfSnapshotDelta === 'function') {
+                window.recordPerfSnapshotDelta(chIdx, 'threshold');
+            }
+            if (typeof window.recordPerfParam === 'function') {
+                window.recordPerfParam(0, 'master.bpm', window.masterBPM, true);
             }
         } finally {
             window.isApplyingRemotePatch = false;
+            window.endHardwareStateSyncWindow();
         }
 
         const miniT = document.getElementById(`ch-mini-thresh-${chIdx}`);
@@ -1086,15 +1239,7 @@ window.processBiodata = function(payload, source = 'ble') {
         }
         if (typeof window.refreshHardwareStatusUI === 'function') window.refreshHardwareStatusUI();
 
-        if (typeof window.recordPerfSnapshotDelta === 'function') {
-            window.recordPerfSnapshotDelta(chIdx, 'threshold');
-        }
-        if (typeof window.recordPerfParam === 'function') {
-            window.recordPerfParam(0, 'master.bpm', window.masterBPM, true);
-        }
-
         // For single-channel Kit hardware, automatically focus CH 1 in the inspector if another channel was selected
-        const isSingleChHw = (payload.channels === 1 || payload.hwType === 'kit');
         if (isSingleChHw && chIdx === 0 && window.activeSynthIndex !== 0 && typeof window.selectChannelInCurrentView === 'function') {
             window.selectChannelInCurrentView(0);
         }
@@ -1103,6 +1248,7 @@ window.processBiodata = function(payload, source = 'ble') {
             if (typeof window.updateChannelPresetDropdowns === 'function') window.updateChannelPresetDropdowns();
             if (typeof window.syncUI === 'function') window.syncUI();
             if (typeof window.syncPianoUI === 'function') window.syncPianoUI();
+            if (typeof window.syncWiggleCardUI === 'function') window.syncWiggleCardUI();
         }
     }
 };

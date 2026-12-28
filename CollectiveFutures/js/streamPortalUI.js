@@ -55,6 +55,47 @@
     return window.bioListenerFeeds || window.bioquadFeeds || null;
   }
 
+  function ensureArtistUiElements() {
+    const switcher = $('stream-role-switcher');
+    if (switcher && !$('role-btn-artist')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'role-btn-artist';
+      btn.className = 'view-mode-btn role-btn';
+      btn.dataset.role = 'artist';
+      btn.setAttribute('aria-pressed', 'false');
+      btn.title = 'Log in with artist credentials to remotely tune synth patches & thresholds on authorized plant nodes';
+      btn.textContent = 'ARTIST';
+      btn.setAttribute('onclick', "window.handleRoleSwitch('artist')");
+      const subBtn = $('role-btn-subscriber');
+      if (subBtn && subBtn.parentNode === switcher) {
+        switcher.insertBefore(btn, subBtn);
+      } else {
+        switcher.appendChild(btn);
+      }
+    }
+
+    const bar = $('synth-feed-auto-bar');
+    if (bar && !$('synth-feed-artist-controls')) {
+      const wrap = document.createElement('div');
+      wrap.id = 'synth-feed-artist-controls';
+      wrap.style.cssText = 'display: none; align-items: center; gap: 5px; flex-shrink: 0; flex-wrap: wrap;';
+      wrap.innerHTML = `
+        <span style="font-size: 9px; color: #f59e0b; font-weight: 700; letter-spacing: 0.4px; margin-right: 2px;">ARTIST</span>
+        <button id="btn-synth-artist-live" type="button" class="stream-btn" onclick="window.toggleActiveSynthArtistLive()" aria-pressed="true"
+          title="LIVE EDIT pushes knob/preset changes straight to the plant; click to switch to local AUDITION mode"
+          style="min-height: 22px; padding: 1px 8px; font-size: 9.5px; font-weight: 700;">LIVE EDIT</button>
+        <button id="btn-synth-artist-push" type="button" class="stream-btn" onclick="window.pushActiveSynthToRemoteHardware(false)"
+          title="Send current synth patch, threshold, scale, and wiggle settings to the plant right now"
+          style="min-height: 22px; padding: 1px 8px; font-size: 9.5px; color: var(--cyan); border-color: rgba(0,240,255,0.45);">PUSH</button>
+        <button id="btn-synth-artist-save" type="button" class="stream-btn" onclick="window.pushActiveSynthToRemoteHardware(true)"
+          title="Push and save current settings directly to the plant ESP32 NVS flash"
+          style="min-height: 22px; padding: 1px 8px; font-size: 9.5px; color: var(--green); border-color: rgba(57,255,20,0.45);">SAVE</button>
+      `;
+      bar.appendChild(wrap);
+    }
+  }
+
   function escapeHtml(str) {
     return String(str ?? '')
       .replace(/&/g, '&amp;')
@@ -234,8 +275,12 @@
             const plantObj = (meta && meta.config && Array.isArray(meta.config.plants)) ? meta.config.plants[rCh] : null;
             const shortName = (plantObj && (plantObj.name || plantObj.species)) || (meta ? meta.name : route.feedId);
             const streamNum = rCh + 1;
+            const isArtistEdit = typeof feedsMgr.isChannelArtistEditable === 'function' && feedsMgr.isChannelArtistEditable(ch);
+            const isArtistLive = isArtistEdit && typeof feedsMgr.isChannelArtistLive === 'function' && feedsMgr.isChannelArtistLive(ch);
             const allSynced = route.syncBio !== false && route.syncVoice !== false;
-            const nextBadge = allSynced ? `${shortName} · S${streamNum}` : `${shortName} · S${streamNum} · CUSTOM`;
+            const nextBadge = isArtistEdit
+              ? `${shortName} · S${streamNum} · ${isArtistLive ? 'EDIT' : 'AUDITION'}`
+              : (allSynced ? `${shortName} · S${streamNum}` : `${shortName} · S${streamNum} · CUSTOM`);
             if (badge.textContent !== nextBadge) badge.textContent = nextBadge;
             if (badge.style.display !== 'inline-flex') badge.style.display = 'inline-flex';
           } else if (badge.style.display !== 'none') {
@@ -300,8 +345,13 @@
     const featEl = $('synth-feed-featured-badge');
     if (featEl) featEl.style.display = isFeatured ? 'inline-flex' : 'none';
 
+    ensureArtistUiElements();
+    const isArtistEditable = typeof feedsMgr.isChannelArtistEditable === 'function' && feedsMgr.isChannelArtistEditable(activeCh);
+    const isArtistLive = isArtistEditable && typeof feedsMgr.isChannelArtistLive === 'function' && feedsMgr.isChannelArtistLive(activeCh);
+
     const srcEl = $('synth-feed-source-label');
-    const nextSrcText = `CH ${activeCh + 1} ← ${feedName} · S${streamNum}`;
+    const arrow = isArtistLive ? '⇄' : '←';
+    const nextSrcText = `CH ${activeCh + 1} ${arrow} ${feedName} · S${streamNum}`;
     if (srcEl && srcEl.textContent !== nextSrcText) srcEl.textContent = nextSrcText;
 
     const botEl = $('synth-feed-botanical-label');
@@ -315,9 +365,32 @@
       patchEl.textContent = nextPatchText;
     }
 
-    applySyncPillStyle($('btn-synth-sync-bio'), route.syncBio !== false);
-    applySyncPillStyle($('btn-synth-sync-voice'), route.syncVoice !== false);
-    applySyncPillStyle($('btn-synth-sync-wiggle'), route.syncWiggle !== false);
+    const syncPillsWrap = $('synth-feed-sync-pills') || bar.querySelector('.split-lock-pills');
+    const artistCtrlWrap = $('synth-feed-artist-controls');
+    if (syncPillsWrap) {
+      syncPillsWrap.style.display = isArtistEditable ? 'none' : 'flex';
+    }
+    if (artistCtrlWrap) {
+      artistCtrlWrap.style.display = isArtistEditable ? 'flex' : 'none';
+    }
+    bar.style.borderBottomColor = isArtistLive
+      ? 'rgba(245, 158, 11, 0.55)'
+      : 'rgba(0, 240, 255, 0.25)';
+
+    if (isArtistEditable) {
+      const liveBtn = $('btn-synth-artist-live');
+      if (liveBtn) {
+        liveBtn.textContent = isArtistLive ? '● LIVE EDIT' : 'AUDITION';
+        liveBtn.setAttribute('aria-pressed', isArtistLive ? 'true' : 'false');
+        liveBtn.style.background = isArtistLive ? 'rgba(245, 158, 11, 0.22)' : '#161b22';
+        liveBtn.style.borderColor = isArtistLive ? '#f59e0b' : 'var(--border)';
+        liveBtn.style.color = isArtistLive ? '#fbbf24' : '#8b949e';
+      }
+    } else {
+      applySyncPillStyle($('btn-synth-sync-bio'), route.syncBio !== false);
+      applySyncPillStyle($('btn-synth-sync-voice'), route.syncVoice !== false);
+      applySyncPillStyle($('btn-synth-sync-wiggle'), route.syncWiggle !== false);
+    }
   }
 
   window.updateSynthFeedAutoBar = updateSynthFeedAutoBar;
@@ -362,6 +435,56 @@
     updateToolbarIndicator();
   };
 
+  window.toggleFeedArtistLive = function (localCh) {
+    const mgr = getFeedsMgr();
+    if (!mgr || typeof mgr.setRouteArtistLive !== 'function') return;
+    const isLive = typeof mgr.isChannelArtistLive === 'function' && mgr.isChannelArtistLive(localCh);
+    mgr.setRouteArtistLive(localCh, !isLive);
+    updateSynthFeedAutoBar();
+    if (isFeedsModalOpen) renderFeedsModal(false);
+    updateToolbarIndicator();
+    if (typeof window.showHardwareNotice === 'function') {
+      window.showHardwareNotice(
+        !isLive
+          ? `CH ${localCh + 1}: LIVE EDIT on — knob & preset changes push directly to the plant.`
+          : `CH ${localCh + 1}: AUDITION mode — edits stay local until you click PUSH.`,
+        2800
+      );
+    }
+  };
+
+  window.toggleActiveSynthArtistLive = function () {
+    const activeCh = typeof window.activeSynthIndex === 'number' ? window.activeSynthIndex : 0;
+    window.toggleFeedArtistLive(activeCh);
+  };
+
+  window.pushFeedToRemoteHardware = function (localCh, saveToNvs = false) {
+    const mgr = getFeedsMgr();
+    if (!mgr || typeof mgr.pushChannelToRemoteHardware !== 'function') return false;
+    const ok = mgr.pushChannelToRemoteHardware(localCh, {
+      bio: true,
+      voice: true,
+      wiggle: true,
+      save: Boolean(saveToNvs)
+    });
+    if (ok && typeof window.showHardwareNotice === 'function') {
+      window.showHardwareNotice(
+        saveToNvs
+          ? `CH ${localCh + 1}: Pushed & saved synth patch + bio settings to plant flash.`
+          : `CH ${localCh + 1}: Pushed current synth patch + bio settings live to plant.`,
+        2600
+      );
+    }
+    updateSynthFeedAutoBar();
+    if (isFeedsModalOpen) renderFeedsModal(false);
+    return ok;
+  };
+
+  window.pushActiveSynthToRemoteHardware = function (saveToNvs = false) {
+    const activeCh = typeof window.activeSynthIndex === 'number' ? window.activeSynthIndex : 0;
+    return window.pushFeedToRemoteHardware(activeCh, saveToNvs);
+  };
+
   // --- 2. INLINE WORKSPACE CARD CONTROLS (FILE & STREAM) ---
 
   function openPortalModal() {
@@ -382,14 +505,16 @@
 
   window.openFeedsModal = function () {
     isFeedsModalOpen = true;
+    ensureArtistUiElements();
     const mgr = getFeedsMgr();
+    const isArtistSession = Boolean(mgr && (mgr.role === 'artist' || mgr.openedWithArtistHash));
     const shouldAutoConnect = Boolean(
       mgr && !didAutoConnectStream && !mgr.isConnected && !mgr.isConnecting
     );
 
     if (shouldAutoConnect) {
       didAutoConnectStream = true;
-      if (mgr.role !== 'listener') {
+      if (!isArtistSession && mgr.role !== 'listener') {
         mgr.setRole('listener', { reconnect: false });
       }
     }
@@ -403,18 +528,29 @@
       renderFeedsModal(true);
     }
 
+    const userInp = $('mqtt-broker-user-input');
     const passInp = $('mqtt-broker-pass-input');
-    if (passInp && !passInp.value && mgr) {
+    if (passInp && !passInp.value && mgr && mgr.role !== 'artist') {
       passInp.value = mgr.brokerPass || 'Password123';
+    }
+
+    if (isArtistSession && mgr && !mgr.isConnected) {
+      window.toggleMqttAuthRow(true);
+      if (!mgr.brokerPass) {
+        setTimeout(() => {
+          if (userInp && (!userInp.value || userInp.value === 'bioartist')) userInp.focus();
+          else if (passInp) passInp.focus();
+        }, 40);
+        return;
+      }
     }
 
     if (shouldAutoConnect) {
       const inp = $('mqtt-broker-url-input');
-      const userInp = $('mqtt-broker-user-input');
       const url = inp ? inp.value.trim() : (mgr.brokerUrl || '');
       const uVal = userInp ? userInp.value.trim() : (mgr.brokerUser || 'biolistener');
-      const pVal = passInp ? passInp.value : (mgr.brokerPass || 'Password123');
-      if (url) {
+      const pVal = passInp ? passInp.value : (mgr.brokerPass || (mgr.role === 'artist' ? '' : 'Password123'));
+      if (url && (mgr.role !== 'artist' || pVal)) {
         mgr.connectBroker(url, uVal, pVal);
       }
     }
@@ -1130,6 +1266,7 @@
   }
 
   function renderFeedsModal(syncInputs = false) {
+    ensureArtistUiElements();
     const mgr = getFeedsMgr();
     if (!mgr) return;
     const st = mgr.getState();
@@ -1238,9 +1375,10 @@
         routedStrip.innerHTML = '';
       } else {
         routedStrip.style.display = 'flex';
+        const anyArtistEditableRoute = activeRoutes.some(({ localCh }) => typeof mgr.isChannelArtistEditable === 'function' && mgr.isChannelArtistEditable(localCh));
         let rHtml = `<div style="display: flex; justify-content: space-between; align-items: center; font-size: 9px; font-weight: 700; color: #8b949e; text-transform: uppercase; letter-spacing: 0.5px;">
           <span>ACTIVE ROUTES</span>
-          <span>SYNC LOCKS</span>
+          <span>${anyArtistEditableRoute ? 'REMOTE CONTROL / SYNC' : 'SYNC LOCKS'}</span>
         </div>`;
         activeRoutes.forEach(({ localCh, route }) => {
           const col = CH_COLORS[localCh];
@@ -1253,16 +1391,27 @@
           const bioLocked = route.syncBio !== false;
           const voiceLocked = route.syncVoice !== false;
           const wiggleLocked = route.syncWiggle !== false;
+          const isArtistEditable = typeof mgr.isChannelArtistEditable === 'function' && mgr.isChannelArtistEditable(localCh);
+          const isArtistLive = isArtistEditable && typeof mgr.isChannelArtistLive === 'function' && mgr.isChannelArtistLive(localCh);
           const safeFeedLabel = escapeHtml(feedLabel);
           const safePlantTag = escapeHtml(plantTag);
 
-          rHtml += `
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 3px 0; border-top: 1px solid #1d2530;">
-              <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;">
-                <span style="font-weight: 700; font-size: 11px; color: ${col}; flex-shrink: 0;">CH ${localCh + 1}</span>
-                <span style="font-size: 11px; color: #e6edf3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">← ${safeFeedLabel} · S${streamNum}<span style="color: var(--green); font-size: 10px;">${safePlantTag}</span></span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+          const controlsHtml = isArtistEditable
+            ? `
+                <button type="button" class="stream-btn"
+                  onclick="window.toggleFeedArtistLive(${localCh})" aria-pressed="${isArtistLive ? 'true' : 'false'}"
+                  title="${isArtistLive ? 'Live-editing remote plant (click for local audition)' : 'Local audition only (click for live plant control)'}"
+                  style="min-height: 22px; padding: 1px 8px; font-size: 9.5px; font-weight: 700; background: ${isArtistLive ? 'rgba(245,158,11,0.22)' : '#161b22'}; border-color: ${isArtistLive ? '#f59e0b' : 'var(--border)'}; color: ${isArtistLive ? '#fbbf24' : '#8b949e'};">${isArtistLive ? '● LIVE EDIT' : 'AUDITION'}</button>
+                <button type="button" class="stream-btn"
+                  onclick="window.pushFeedToRemoteHardware(${localCh}, false)"
+                  title="Push current synth patch & bio parameters to this plant"
+                  style="min-height: 22px; padding: 1px 7px; font-size: 9.5px; color: var(--cyan); border-color: rgba(0,240,255,0.4);">PUSH</button>
+                <button type="button" class="stream-btn"
+                  onclick="window.pushFeedToRemoteHardware(${localCh}, true)"
+                  title="Push & save to plant ESP32 NVS flash"
+                  style="min-height: 22px; padding: 1px 7px; font-size: 9.5px; color: var(--green); border-color: rgba(57,255,20,0.4);">SAVE</button>
+              `
+            : `
                 <button type="button" class="stream-btn sync-lock-pill ${bioLocked ? 'is-locked' : 'is-custom'}"
                   onclick="window.toggleFeedSectionSync(${localCh}, 'bio')" aria-pressed="${bioLocked ? 'true' : 'false'}"
                   title="${bioLocked ? 'Synced to publisher BIO note-engine params' : 'Custom local BIO params (click to re-sync)'}">BIO</button>
@@ -1272,6 +1421,16 @@
                 <button type="button" class="stream-btn sync-lock-pill ${wiggleLocked ? 'is-locked' : 'is-custom'}"
                   onclick="window.toggleFeedSectionSync(${localCh}, 'wiggle')" aria-pressed="${wiggleLocked ? 'true' : 'false'}"
                   title="${wiggleLocked ? 'Synced to publisher WIGGLE CC config' : 'Custom local WIGGLE CC (click to re-sync)'}">WIGGLE</button>
+              `;
+
+          rHtml += `
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 3px 0; border-top: 1px solid #1d2530;">
+              <div style="display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1;">
+                <span style="font-weight: 700; font-size: 11px; color: ${col}; flex-shrink: 0;">CH ${localCh + 1}</span>
+                <span style="font-size: 11px; color: #e6edf3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${isArtistLive ? '⇄' : '←'} ${safeFeedLabel} · S${streamNum}<span style="color: var(--green); font-size: 10px;">${safePlantTag}</span></span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+                ${controlsHtml}
                 <button type="button" class="stream-btn" onclick="window.handleChannelStreamSelect(${localCh}, '')" aria-label="Disconnect Channel ${localCh + 1}" style="min-height: 22px; min-width: 24px; padding: 1px 5px; font-size: 9.5px; color: #ff5577; border-color: rgba(255,85,119,0.4);">✕</button>
               </div>
             </div>
@@ -1360,6 +1519,14 @@
         ? 'var(--yellow)'
         : (row.pktCount > 0 ? 'var(--green)' : (sensorActive === true ? '#7ee787' : (isUnplugged ? '#6e7681' : '#8b949e')));
 
+      const showArtistAccessPill = (role === 'artist' && st.isConnected && !row.isVirtualUtc);
+      const canArtistEditRow = showArtistAccessPill && typeof mgr.canEditFeed === 'function' && mgr.canEditFeed(row.feedId, row.namespace);
+      const artistAccessPillHtml = showArtistAccessPill
+        ? (canArtistEditRow
+            ? '<span style="font-size: 8.5px; font-weight: 700; color: #fbbf24; background: rgba(245,158,11,0.16); border: 1px solid rgba(245,158,11,0.45); border-radius: 999px; padding: 0 6px; flex-shrink: 0;">EDIT</span>'
+            : '<span style="font-size: 8.5px; font-weight: 700; color: #8b949e; background: rgba(139,148,158,0.1); border: 1px solid rgba(139,148,158,0.28); border-radius: 999px; padding: 0 6px; flex-shrink: 0;">LISTEN</span>')
+        : '';
+
       let chBtnsHtml = '';
       for (let lCh = 0; lCh < 4; lCh++) {
         const active = row.routedLocalChs.includes(lCh);
@@ -1384,6 +1551,7 @@
               <span style="font-weight: 700; font-size: 11px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${safeName}</span>
               <span style="font-size: 9.5px; font-weight: 700; color: var(--cyan); background: rgba(0,240,255,0.1); border: 1px solid rgba(0,240,255,0.28); border-radius: 999px; padding: 0 7px; flex-shrink: 0;">${row.streamLabel}</span>
               ${row.isFeatured ? '<span class="featured-badge-pill">FEATURED</span>' : ''}
+              ${artistAccessPillHtml}
               <span style="font-size: 9px; font-weight: 700; color: ${tagColor}; flex-shrink: 0;">${tagText}</span>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; font-size: 10px; color: #8b949e; overflow: hidden; flex-wrap: wrap;">
@@ -1423,6 +1591,20 @@
     if (!mgr || typeof mgr.setRole !== 'function') return;
     mgr.setRole(role, { swapCredentials: true, reconnect: true });
     renderFeedsModal(true);
+    if (role === 'artist') {
+      window.toggleMqttAuthRow(true);
+      if (!mgr.brokerPass) {
+        const userInp = $('mqtt-broker-user-input');
+        const passInp = $('mqtt-broker-pass-input');
+        if (typeof window.showHardwareNotice === 'function') {
+          window.showHardwareNotice('Enter your Artist username & password, then click Connect.', 4200);
+        }
+        setTimeout(() => {
+          if (userInp && (!userInp.value || userInp.value === 'bioartist')) userInp.focus();
+          else if (passInp) passInp.focus();
+        }, 40);
+      }
+    }
     if (typeof window.syncChannelRoleLocks === 'function') {
       window.syncChannelRoleLocks();
     }
@@ -2271,8 +2453,16 @@
         updateToolbarIndicator();
       }
     }, 250);
+    ensureArtistUiElements();
     updateTransportDeck();
     renderSavedTakes();
+
+    const initMgr = getFeedsMgr();
+    if (initMgr && initMgr.openedWithArtistHash) {
+      setTimeout(() => {
+        if (typeof window.openFeedsModal === 'function') window.openFeedsModal();
+      }, 150);
+    }
   });
 
   window.updateStreamUI = updateTransportDeck;

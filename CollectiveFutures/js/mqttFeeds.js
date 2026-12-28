@@ -28,9 +28,15 @@
 
   const ROLE_DEFAULT_USERS = {
     listener: 'biolistener',
+    artist: 'bioartist',
     subscriber: 'biosubscriber',
     publisher: 'biopub'
   };
+
+  function normalizeRoleName(role) {
+    if (role === 'artist' || role === 'subscriber' || role === 'publisher') return role;
+    return 'listener';
+  }
 
   function migrateStorageKey(newKey, oldKey, fallback = '') {
     try {
@@ -221,12 +227,46 @@
   class BioListenerFeedsManager {
     constructor() {
       const savedRole = migrateStorageKey('biolistener_role', 'bioquad_role', 'listener');
-      this.role = (savedRole === 'subscriber' || savedRole === 'publisher') ? savedRole : 'listener';
+      this.role = normalizeRoleName(savedRole);
+      this.openedWithArtistHash = false;
+
+      // Optional shareable artist deep-link: .../#artist or .../#artist=lafrea
+      let hashArtistUser = '';
+      try {
+        const rawHash = (typeof window !== 'undefined' && window.location && window.location.hash) ? window.location.hash : '';
+        const m = rawHash.match(/^#artist(?:=([a-zA-Z0-9._-]+))?$/i);
+        if (m) {
+          this.role = 'artist';
+          this.openedWithArtistHash = true;
+          if (m[1]) hashArtistUser = m[1].trim();
+        }
+      } catch (e) {}
 
       this.brokerUrl = migrateStorageKey('biolistener_mqtt_url', 'bioquad_mqtt_url', BROKER_PRESETS.eforp);
-      this.brokerUser = this.loadRoleUser(this.role);
-      this.brokerPass = localStorage.getItem('biolistener_broker_pass') || 'Password123';
+      this.brokerUser = hashArtistUser || this.loadRoleUser(this.role);
+      if (hashArtistUser) {
+        try { localStorage.setItem('biolistener_mqtt_user_artist', hashArtistUser); } catch (e) {}
+      }
+      this.brokerPass = this.loadRolePass(this.role);
       this.clientId = 'bl_' + Math.random().toString(36).slice(2, 10);
+
+      // Artist remote hardware control state
+      this.artistPermissions = {
+        loaded: false,
+        all: false,
+        namespaces: new Set(),
+        editable: new Set(),
+        raw: null
+      };
+      this.remoteCtrlTimers = [null, null, null, null];
+      this.remoteCtrlPending = [
+        { bio: false, voice: false, wiggle: false },
+        { bio: false, voice: false, wiggle: false },
+        { bio: false, voice: false, wiggle: false },
+        { bio: false, voice: false, wiggle: false }
+      ];
+      this.artistEditEchoUntil = [0, 0, 0, 0];
+      this.lastRemoteCtrlPushAt = [0, 0, 0, 0];
 
       this.ws = null;
       this.emptyBytes = new Uint8Array(0);
@@ -320,10 +360,20 @@
     }
 
     // =========================================================================
-    // ROLE & CREDENTIAL MANAGEMENT (listener | subscriber | publisher)
+    // ROLE & CREDENTIAL MANAGEMENT (listener | artist | subscriber | publisher)
     // =========================================================================
+    resetArtistPermissions() {
+      this.artistPermissions = {
+        loaded: false,
+        all: false,
+        namespaces: new Set(),
+        editable: new Set(),
+        raw: null
+      };
+    }
+
     loadRoleUser(role) {
-      const r = (role === 'subscriber' || role === 'publisher') ? role : 'listener';
+      const r = normalizeRoleName(role);
       try {
         const stored = localStorage.getItem(`biolistener_mqtt_user_${r}`);
         if (stored && stored.trim()) return stored.trim();
@@ -332,13 +382,20 @@
     }
 
     loadRolePass(role) {
-      const r = (role === 'subscriber' || role === 'publisher') ? role : 'listener';
+      const r = normalizeRoleName(role);
       try {
         if (typeof sessionStorage !== 'undefined') {
           const stored = sessionStorage.getItem(`biolistener_mqtt_pass_${r}`);
-          if (stored !== null) return stored;
+          if (stored !== null && stored !== '') return stored;
         }
       } catch (e) {}
+      if (r === 'artist') {
+        try {
+          const savedArtistPass = localStorage.getItem('biolistener_mqtt_pass_artist');
+          if (savedArtistPass !== null && savedArtistPass !== '') return savedArtistPass;
+        } catch (e) {}
+        return '';
+      }
       if (r === 'publisher') {
         try {
           const legacy = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('bioquad_mqtt_pass') : null;
@@ -353,7 +410,7 @@
     }
 
     setRole(nextRole, options = {}) {
-      const normalized = (nextRole === 'subscriber' || nextRole === 'publisher') ? nextRole : 'listener';
+      const normalized = normalizeRoleName(nextRole);
       const changed = normalized !== this.role;
       this.role = normalized;
       try {
@@ -364,26 +421,168 @@
         this.togglePublishLocal(false);
       }
 
+      if (normalized !== 'artist') {
+        this.resetArtistPermissions();
+        for (let ch = 0; ch < 4; ch++) {
+          if (this.remoteCtrlTimers[ch]) {
+            clearTimeout(this.remoteCtrlTimers[ch]);
+            this.remoteCtrlTimers[ch] = null;
+          }
+        }
+      }
+
       if (options.swapCredentials !== false) {
         this.brokerUser = this.loadRoleUser(normalized);
-        this.brokerPass = this.loadRolePass(normalized) || localStorage.getItem('biolistener_broker_pass') || 'Password123';
+        this.brokerPass = this.loadRolePass(normalized);
       }
 
       if (changed) {
         if (this.isConnected || this.isConnecting) {
           if (options.reconnect !== false) {
             this.disconnectBroker();
-            this.connectBroker(this.brokerUrl, this.brokerUser, this.brokerPass);
+            // For artist role with no saved password yet, let the UI open the Auth prompt cleanly
+            if (normalized !== 'artist' || Boolean(this.brokerPass)) {
+              this.connectBroker(this.brokerUrl, this.brokerUser, this.brokerPass);
+            }
           } else {
             this.syncDynamicSubscriptions();
           }
         }
         window.dispatchEvent(new CustomEvent('biolistener_role_change', {
-          detail: { role: this.role, brokerUser: this.brokerUser }
+          detail: { role: this.role, brokerUser: this.brokerUser, needsAuth: normalized === 'artist' && !this.brokerPass }
         }));
         this.emitUpdate();
       }
       return this.role;
+    }
+
+    // =========================================================================
+    // ARTIST PERMISSIONS & REMOTE HARDWARE CONTROL (/ctrl cmd:"set")
+    // =========================================================================
+    canEditFeed(feedId, namespaceOverride = null) {
+      if (this.role !== 'artist' || !this.isConnected || !feedId) return false;
+      const feed = this.feeds.get(feedId);
+      if (feed && feed.isVirtualUtc) return false;
+      const ns = namespaceOverride || (feed && feed.namespace) || 'feeds';
+      const perms = this.artistPermissions;
+      if (perms && perms.loaded) {
+        if (perms.all || perms.editable.has('*')) return true;
+        if (perms.namespaces.has(ns) || perms.namespaces.has('*')) return true;
+        if (perms.editable.has(feedId) || perms.editable.has(`${ns}/${feedId}`)) return true;
+        return false;
+      }
+      // If no _perms/<user> manifest is published on the broker, allow editing non-virtual feeds
+      // (Mosquitto dynsec ACLs still enforce hard broker-level write authorization).
+      return true;
+    }
+
+    isChannelArtistEditable(localCh) {
+      if (localCh < 0 || localCh > 3) return false;
+      const route = this.channelRoutes[localCh];
+      if (!route || !route.feedId) return false;
+      return this.canEditFeed(route.feedId, route.namespace);
+    }
+
+    isChannelArtistLive(localCh) {
+      if (!this.isChannelArtistEditable(localCh)) return false;
+      const route = this.channelRoutes[localCh];
+      return Boolean(route && route.artistLive !== false);
+    }
+
+    setRouteArtistLive(localCh, enable) {
+      if (localCh < 0 || localCh > 3) return false;
+      const route = this.channelRoutes[localCh];
+      if (!route) return false;
+      route.artistLive = Boolean(enable);
+      if (route.artistLive) {
+        route.syncBio = true;
+        route.syncVoice = true;
+        route.syncWiggle = true;
+        route.followPatch = true;
+      }
+      this.emitUpdate();
+      return route.artistLive;
+    }
+
+    sendRemoteCtrlCommand(feedId, payloadObj, namespaceOverride = null) {
+      if (!this.isConnected || !feedId || !payloadObj || typeof payloadObj !== 'object') return false;
+      const feed = this.feeds.get(feedId);
+      const ns = namespaceOverride || (feed && feed.namespace) || 'feeds';
+      const topic = (Core && typeof Core.buildBiolistenerTopic === 'function')
+        ? Core.buildBiolistenerTopic(ns, feedId, 'ctrl')
+        : `${MQTT_ROOT}/${ns}/${feedId}/ctrl`;
+      return this.publishMqtt(topic, payloadObj, false);
+    }
+
+    scheduleRemoteCtrlPush(localCh, kind = 'voice', delayMs = 200) {
+      if (localCh < 0 || localCh > 3) return false;
+      if (!this.isChannelArtistLive(localCh)) return false;
+      const pend = this.remoteCtrlPending[localCh];
+      if (kind === 'bio' || kind === 'all') pend.bio = true;
+      if (kind === 'voice' || kind === 'all') pend.voice = true;
+      if (kind === 'wiggle' || kind === 'all') pend.wiggle = true;
+
+      this.artistEditEchoUntil[localCh] = Date.now() + 1500;
+      if (this.remoteCtrlTimers[localCh]) {
+        clearTimeout(this.remoteCtrlTimers[localCh]);
+      }
+      this.remoteCtrlTimers[localCh] = setTimeout(() => {
+        this.remoteCtrlTimers[localCh] = null;
+        const pFlags = this.remoteCtrlPending[localCh];
+        const snap = { bio: pFlags.bio, voice: pFlags.voice, wiggle: pFlags.wiggle, save: false };
+        pFlags.bio = false;
+        pFlags.voice = false;
+        pFlags.wiggle = false;
+        if (snap.bio || snap.voice || snap.wiggle) {
+          this.pushChannelToRemoteHardware(localCh, snap);
+        }
+      }, Math.max(80, Number(delayMs) || 200));
+      return true;
+    }
+
+    pushChannelToRemoteHardware(localCh, options = {}) {
+      if (localCh < 0 || localCh > 3) return false;
+      if (!this.isChannelArtistEditable(localCh)) return false;
+      const route = this.channelRoutes[localCh];
+      const sc = window.synthChannels && window.synthChannels[localCh];
+      if (!route || !sc || !sc.params) return false;
+
+      const sendBio = options.bio !== undefined ? Boolean(options.bio) : true;
+      const sendVoice = options.voice !== undefined ? Boolean(options.voice) : true;
+      const sendWiggle = options.wiggle !== undefined ? Boolean(options.wiggle) : true;
+      const saveNow = Boolean(options.save);
+
+      const buildOpts = { save: saveNow };
+      if (sendBio) {
+        buildOpts.bio = Object.assign({}, sc.params, {
+          bpm: window.masterBPM !== undefined ? window.masterBPM : 120
+        });
+      }
+      if (sendWiggle) {
+        buildOpts.wiggle = this.getChannelWiggleConfig(localCh);
+      }
+      if (sendVoice) {
+        const effName = (sc.patchName || 'INIT') + (sc.isDirty ? '*' : '');
+        buildOpts.voiceName = effName;
+        buildOpts.voiceParams = sc.params;
+      }
+
+      const payload = (Core && typeof Core.buildRemoteCtrlSetPayload === 'function')
+        ? Core.buildRemoteCtrlSetPayload(buildOpts)
+        : { cmd: 'set' };
+
+      // Keep local echo guard active while the Kit processes and republishes retained /config
+      this.artistEditEchoUntil[localCh] = Date.now() + 1400;
+      const ok = this.sendRemoteCtrlCommand(route.feedId, payload, route.namespace);
+      if (ok) {
+        this.lastRemoteCtrlPushAt[localCh] = Date.now();
+        // Clear pending flags for sections just sent
+        if (sendBio) this.remoteCtrlPending[localCh].bio = false;
+        if (sendVoice) this.remoteCtrlPending[localCh].voice = false;
+        if (sendWiggle) this.remoteCtrlPending[localCh].wiggle = false;
+        this.emitUpdate();
+      }
+      return ok;
     }
 
     loadPublisherInfo() {
@@ -482,14 +681,19 @@
 
       if (!options.fromRemote) {
         const route = this.channelRoutes[chIdx];
-        if (route && route.syncWiggle !== false) {
+        const artistLive = this.isChannelArtistLive(chIdx);
+        if (artistLive) {
+          this.scheduleRemoteCtrlPush(chIdx, 'wiggle', 180);
+        } else if (route && route.syncWiggle !== false) {
           route.syncWiggle = false;
           this.lastAppliedWiggleSig[chIdx] = null;
         }
-        if (options.syncHardware !== false && typeof window.isHardwareConnected === 'function' && window.isHardwareConnected() && typeof window.sendHardwareCommand === 'function') {
+        if (options.syncHardware !== false && !route && typeof window.isHardwareConnected === 'function' && window.isHardwareConnected() && typeof window.sendHardwareCommand === 'function') {
           if (Core && typeof Core.buildHardwareWiggleConfigCommand === 'function') {
             const cmdObj = Core.buildHardwareWiggleConfigCommand(chIdx, updated);
-            window.sendHardwareCommand(cmdObj.command);
+            if (window.sendHardwareCommand(cmdObj.command) && typeof window.markHardwarePendingNvs === 'function') {
+              window.markHardwarePendingNvs();
+            }
           }
         }
         if (this.isPublishing && this.isConnected) {
@@ -648,6 +852,15 @@
 		  params: voiceEntry.params
 		};
 	  }
+	  if (voiceEntry.vp && typeof voiceEntry.vp === 'object' && Core && typeof Core.decodeCompactVoicePatch === 'function') {
+		const decoded = Core.decodeCompactVoicePatch(voiceEntry.vp, window.defaultParams);
+		if (decoded) {
+		  return {
+			patchName: voiceEntry.preset || voiceEntry.patchName || 'INIT',
+			params: decoded
+		  };
+		}
+	  }
 	  const DEFAULT_HW_VOICES = ['Deep Sub Drone', 'Soft Plucks', 'Shimmer Arp', 'Bio Percussion'];
 	  const presetKey = String(voiceEntry.preset || '').trim() || DEFAULT_HW_VOICES[remoteCh % 4];
 	
@@ -675,6 +888,11 @@
       const route = this.channelRoutes[localCh];
       if (!route || route.feedId !== feedId || (route.remoteCh || 0) !== remoteCh) return false;
 
+      // Avoid fighting the artist's knob drag when the Kit echoes back our own live edit
+      if (!force && this.isChannelArtistLive(localCh) && Date.now() < (this.artistEditEchoUntil[localCh] || 0)) {
+        return false;
+      }
+
       let appliedAny = false;
 
       const bioSection = Array.isArray(normalizedConfig.bio) ? normalizedConfig.bio[remoteCh] : null;
@@ -693,7 +911,16 @@
       if (resolvedVoice && route.syncVoice !== false) {
         const voiceSig = `${feedId}:${remoteCh}:voice:${JSON.stringify(resolvedVoice)}`;
         if (force || this.lastAppliedVoiceSig[localCh] !== voiceSig) {
-          if (this._applySectionToChannel(localCh, resolvedVoice, 'voice', resolvedVoice.patchName)) {
+          const rawName = String(resolvedVoice.patchName || 'INIT');
+          const isDirtyName = rawName.endsWith('*');
+          const cleanName = isDirtyName ? (rawName.slice(0, -1).trim() || 'INIT') : rawName;
+          if (this._applySectionToChannel(localCh, resolvedVoice, 'voice', cleanName)) {
+            if (window.synthChannels && window.synthChannels[localCh]) {
+              window.synthChannels[localCh].isDirty = isDirtyName;
+              if (window.activeSynthIndex === localCh && typeof window.updateChannelPresetDropdowns === 'function') {
+                window.updateChannelPresetDropdowns();
+              }
+            }
             this.lastAppliedVoiceSig[localCh] = voiceSig;
             appliedAny = true;
           }
@@ -783,23 +1010,33 @@
 
       const route = this.channelRoutes[chIdx];
       if (route) {
-        let changed = false;
-        if (category === 'voice' && route.syncVoice !== false) {
-          route.syncVoice = false;
-          this.lastAppliedVoiceSig[chIdx] = null;
-          changed = true;
-        } else if ((category === 'note_bio' || category === 'raw_bio') && route.syncBio !== false) {
-          route.syncBio = false;
-          this.lastAppliedBioSig[chIdx] = null;
-          changed = true;
-        } else if (category === 'wiggle' && route.syncWiggle !== false) {
-          route.syncWiggle = false;
-          this.lastAppliedWiggleSig[chIdx] = null;
-          changed = true;
-        }
-        if (changed) {
-          route.followPatch = Boolean(route.syncBio && route.syncVoice);
-          this.emitUpdate();
+        if (this.isChannelArtistLive(chIdx)) {
+          if (category === 'voice') {
+            this.scheduleRemoteCtrlPush(chIdx, 'voice', 220);
+          } else if (category === 'note_bio' || category === 'raw_bio') {
+            this.scheduleRemoteCtrlPush(chIdx, 'bio', 160);
+          } else if (category === 'wiggle') {
+            this.scheduleRemoteCtrlPush(chIdx, 'wiggle', 180);
+          }
+        } else {
+          let changed = false;
+          if (category === 'voice' && route.syncVoice !== false) {
+            route.syncVoice = false;
+            this.lastAppliedVoiceSig[chIdx] = null;
+            changed = true;
+          } else if ((category === 'note_bio' || category === 'raw_bio') && route.syncBio !== false) {
+            route.syncBio = false;
+            this.lastAppliedBioSig[chIdx] = null;
+            changed = true;
+          } else if (category === 'wiggle' && route.syncWiggle !== false) {
+            route.syncWiggle = false;
+            this.lastAppliedWiggleSig[chIdx] = null;
+            changed = true;
+          }
+          if (changed) {
+            route.followPatch = Boolean(route.syncBio && route.syncVoice);
+            this.emitUpdate();
+          }
         }
       }
 
@@ -879,7 +1116,11 @@
       this.brokerPass = String(password || '');
       try {
         localStorage.setItem(`biolistener_mqtt_user_${this.role}`, this.brokerUser);
-        localStorage.setItem('biolistener_broker_pass', this.brokerPass);
+        if (this.role === 'artist') {
+          localStorage.setItem('biolistener_mqtt_pass_artist', this.brokerPass);
+        } else if (this.brokerPass) {
+          localStorage.setItem('biolistener_broker_pass', this.brokerPass);
+        }
         if (typeof sessionStorage !== 'undefined') {
           sessionStorage.setItem(`biolistener_mqtt_pass_${this.role}`, this.brokerPass);
         }
@@ -987,11 +1228,18 @@
                 this.connectedHost = targetHost;
                 this.statusText = `Connected (${this.role}) · ${targetHost}`;
 
-                this.subscribeTopics([
+                const baseSubs = [
                   `${MQTT_ROOT}/feeds/+/meta`,
                   `${MQTT_ROOT}/featured/+/meta`,
                   `${MQTT_ROOT}/feeds/+/ping`
-                ]);
+                ];
+                this.resetArtistPermissions();
+                if (this.role === 'artist' && this.brokerUser) {
+                  baseSubs.push(`${MQTT_ROOT}/featured/_perms/${this.brokerUser}`);
+                  baseSubs.push(`${MQTT_ROOT}/feeds/_perms/${this.brokerUser}`);
+                  baseSubs.push(`${MQTT_ROOT}/perms/${this.brokerUser}`);
+                }
+                this.subscribeTopics(baseSubs);
 
                 this.syncDynamicSubscriptions();
                 this.startPingLoop();
@@ -1096,6 +1344,7 @@
       this.isConnecting = false;
       this.connectedHost = '';
       this.activeFeedTopics.clear();
+      this.resetArtistPermissions();
       this.statusText = 'Standby';
       for (const [fid, f] of this.feeds.entries()) {
         if (!f.isVirtualUtc) {
@@ -1515,7 +1764,40 @@
       const parsed = (Core && typeof Core.parseBiolistenerTopic === 'function')
         ? Core.parseBiolistenerTopic(topic)
         : null;
-      if (!parsed || parsed.kind !== 'feed') return;
+      if (!parsed) return;
+
+      if (parsed.kind === 'perms') {
+        if (this.role !== 'artist') return;
+        if (parsed.username && this.brokerUser && parsed.username !== this.brokerUser) return;
+        let pData = null;
+        try { pData = JSON.parse(payloadText.trim()); } catch (e) { return; }
+        if (!pData || typeof pData !== 'object') return;
+
+        this.rxCount++;
+        this.lastTopic = topic;
+        this.artistPermissions.loaded = true;
+        this.artistPermissions.raw = pData;
+        if (pData.all === true) this.artistPermissions.all = true;
+        if (Array.isArray(pData.namespaces)) {
+          pData.namespaces.forEach(ns => {
+            const cleanNs = String(ns || '').trim();
+            if (cleanNs) this.artistPermissions.namespaces.add(cleanNs);
+          });
+        }
+        const nodeList = Array.isArray(pData.editable)
+          ? pData.editable
+          : (Array.isArray(pData.nodes) ? pData.nodes : []);
+        nodeList.forEach(id => {
+          const cleanId = String(id || '').trim();
+          if (!cleanId) return;
+          if (cleanId === '*') this.artistPermissions.all = true;
+          else this.artistPermissions.editable.add(cleanId);
+        });
+        this.emitUpdate();
+        return;
+      }
+
+      if (parsed.kind !== 'feed') return;
 
       const { namespace, feedId, subType } = parsed;
 
@@ -1768,7 +2050,8 @@
           syncBio: shouldFollow,
           syncVoice: shouldFollow,
           syncWiggle: shouldFollow,
-          followPatch: shouldFollow
+          followPatch: shouldFollow,
+          artistLive: this.canEditFeed(feedIdOrEmpty, ns)
         };
 
         if (feed && feed.env && window.chData && window.chData[localCh]) {
@@ -2316,6 +2599,9 @@
         channelRoutes: this.channelRoutes.map(r => (r ? { ...r } : null)),
         wiggleConfigs: [0, 1, 2, 3].map(ch => this.getChannelWiggleConfig(ch)),
         activeRouteCount: this.getActiveRouteCount(),
+        artistPermissionsLoaded: Boolean(this.artistPermissions && this.artistPermissions.loaded),
+        artistEditableAll: Boolean(this.artistPermissions && this.artistPermissions.all),
+        artistEditableIds: this.artistPermissions ? Array.from(this.artistPermissions.editable) : [],
         feeds: sortedFeeds,
         syncStats: this.getAggregateSyncStats()
       };
