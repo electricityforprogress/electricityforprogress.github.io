@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Firmware Upgrade — Electricity for Progress</title>
+
+    <!-- Favicons -->
+    <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
+    <!-- Centralized Stylesheet -->
+    <link rel="stylesheet" href="/css/style.css">
+
+    <!-- ESP Web Tools (Browser Web Serial Flasher) -->
+    <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+
+    <style>
+        .firmware-intro {
+            margin-bottom: 2rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid #333;
+        }
+
+        .firmware-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin-top: 1.5rem;
+        }
+
+        .device-card {
+            background: rgba(17, 17, 17, 0.75);
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: border-color 0.2s ease;
+        }
+
+        .device-card:hover {
+            border-color: var(--accent-color);
+        }
+
+        .device-card img {
+            width: 100%;
+            height: 200px;
+            object-fit: contain;
+            background: rgba(0, 0, 0, 0.35);
+            border-radius: 4px;
+            margin: 0 0 1rem 0;
+        }
+
+        .device-card h2 {
+            margin: 0 0 0.25rem 0;
+            font-size: 1.2rem;
+        }
+
+        .device-meta {
+            font-family: monospace;
+            font-size: 0.8rem;
+            color: #aaa;
+            margin-bottom: 0.75rem;
+        }
+
+        .device-card p {
+            font-size: 0.92rem;
+            line-height: 1.5;
+            margin: 0 0 1.25rem 0;
+            flex-grow: 1;
+        }
+
+        .device-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            align-items: center;
+        }
+
+        .btn-flash, .btn-download {
+            display: inline-block;
+            padding: 0.55rem 1rem;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            font-weight: bold;
+            text-decoration: none;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .btn-flash {
+            background: var(--accent-color);
+            color: #000;
+            border: 1px solid var(--accent-color);
+        }
+
+        .btn-flash:hover {
+            filter: brightness(1.1);
+        }
+
+        .btn-download {
+            background: transparent;
+            color: var(--text-color);
+            border: 1px solid #555;
+        }
+
+        .btn-download:hover {
+            border-color: var(--accent-color);
+            color: var(--accent-color);
+            text-decoration: none;
+        }
+
+        .unsupported-note {
+            font-size: 0.8rem;
+            color: #c1c1c1;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="starfieldCanvas"></canvas>
+    <div id="nav-placeholder"></div>
+
+    <main>
+        <article>
+            <h1>Biodata Firmware Upgrade</h1>
+
+            <div class="firmware-intro">
+                <p>Select your ESP32-S3 Biodata Sonification device below to flash the latest firmware directly from your browser via USB, or download the merged <code>.bin</code> file to flash manually with <code>esptool</code>.</p>
+                <p><strong>Browser Flashing Requirements:</strong> Use Chrome, Edge, or another Chromium-based browser on desktop (or Chrome on Android with USB OTG) and connect your device with a data-capable USB cable.</p>
+            </div>
+
+            <div class="firmware-grid">
+
+                <!-- Device 1 -->
+                <section class="device-card">
+                    <div>
+                        <img src="/images/firmware/device-1.webp" alt="Biodata Device 1 Render">
+                        <h2>Biodata Single</h2>
+                        <div class="device-meta">ESP32-S3 • v1.0.0</div>
+                        <p>Single-channel biodata sonification kit with BLE/USB MIDI output.</p>
+                    </div>
+                    <div class="device-actions">
+                        <esp-web-install-button manifest="/firmware/device-1.json">
+                            <button slot="activate" class="btn-flash">Flash via USB</button>
+                            <span slot="unsupported" class="unsupported-note">Use Chrome/Edge to flash</span>
+                        </esp-web-install-button>
+                        <a href="/firmware/device-1.bin" download class="btn-download">Download .bin</a>
+                    </div>
+                </section>
+
+                <!-- Device 2 -->
+                <section class="device-card">
+                    <div>
+                        <img src="/images/firmware/device-2.webp" alt="Biodata Device 2 Render">
+                        <h2>Biodata Quad</h2>
+                        <div class="device-meta">ESP32-S3 • v1.0.0</div>
+                        <p>Four-channel biodata sonification hub with multi-plant MIDI and telemetry.</p>
+                    </div>
+                    <div class="device-actions">
+                        <esp-web-install-button manifest="/firmware/device-2.json">
+                            <button slot="activate" class="btn-flash">Flash via USB</button>
+                            <span slot="unsupported" class="unsupported-note">Use Chrome/Edge to flash</span>
+                        </esp-web-install-button>
+                        <a href="/firmware/device-2.bin" download class="btn-download">Download .bin</a>
+                    </div>
+                </section>
+
+                <!-- Device 3 -->
+                <section class="device-card">
+                    <div>
+                        <img src="/images/firmware/device-3.webp" alt="Biodata Device 3 Render">
+                        <h2>Device 3 Name</h2>
+                        <div class="device-meta">ESP32-S3 • v1.0.0</div>
+                        <p>Short description of device 3 hardware and firmware features.</p>
+                    </div>
+                    <div class="device-actions">
+                        <esp-web-install-button manifest="/firmware/device-3.json">
+                            <button slot="activate" class="btn-flash">Flash via USB</button>
+                            <span slot="unsupported" class="unsupported-note">Use Chrome/Edge to flash</span>
+                        </esp-web-install-button>
+                        <a href="/firmware/device-3.bin" download class="btn-download">Download .bin</a>
+                    </div>
+                </section>
+
+                <!-- Device 4 -->
+                <section class="device-card">
+                    <div>
+                        <img src="/images/firmware/device-4.webp" alt="Biodata Device 4 Render">
+                        <h2>Device 4 Name</h2>
+                        <div class="device-meta">ESP32-S3 • v1.0.0</div>
+                        <p>Short description of device 4 hardware and firmware features.</p>
+                    </div>
+                    <div class="device-actions">
+                        <esp-web-install-button manifest="/firmware/device-4.json">
+                            <button slot="activate" class="btn-flash">Flash via USB</button>
+                            <span slot="unsupported" class="unsupported-note">Use Chrome/Edge to flash</span>
+                        </esp-web-install-button>
+                        <a href="/firmware/device-4.bin" download class="btn-download">Download .bin</a>
+                    </div>
+                </section>
+
+                <!-- Device 5 -->
+                <section class="device-card">
+                    <div>
+                        <img src="/images/firmware/device-5.webp" alt="Biodata Device 5 Render">
+                        <h2>Device 5 Name</h2>
+                        <div class="device-meta">ESP32-S3 • v1.0.0</div>
+                        <p>Short description of device 5 hardware and firmware features.</p>
+                    </div>
+                    <div class="device-actions">
+                        <esp-web-install-button manifest="/firmware/device-5.json">
+                            <button slot="activate" class="btn-flash">Flash via USB</button>
+                            <span slot="unsupported" class="unsupported-note">Use Chrome/Edge to flash</span>
+                        </esp-web-install-button>
+                        <a href="/firmware/device-5.bin" download class="btn-download">Download .bin</a>
+                    </div>
+                </section>
+
+            </div>
+        </article>
+    </main>
+
+    <div id="footer-placeholder"></div>
+
+    <script src="/js/loader.js"></script>
+    <script src="/js/starfield.js"></script>
+
+</body>
+</html>
