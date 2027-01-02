@@ -120,6 +120,193 @@
             color: #c1c1c1;
             font-family: monospace;
         }
+        /* Shared Stage Container (replaces .device-card img) */
+        .device-stage {
+            width: 100%;
+            height: 200px;
+            background: radial-gradient(circle at center, rgba(40, 48, 60, 0.45) 0%, rgba(0, 0, 0, 0.55) 100%);
+            border-radius: 6px;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        /* 1. oldFeatherKit: Black rectangle, top-left knob, 5-LED rainbow lens */
+        .render-old-feather {
+            width: 148px;
+            height: 112px;
+            background: linear-gradient(145deg, #242629, #121315);
+            border: 1px solid #383b40;
+            border-radius: 8px;
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.7), inset 0 1px 2px rgba(255, 255, 255, 0.12);
+            position: relative;
+        }
+        
+        .render-old-feather .knob {
+            position: absolute;
+            top: 16px;
+            left: 20px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #3a3d42, #0d0e10);
+            border: 1px solid #444;
+            box-shadow: 0 3px 6px rgba(0, 0, 0, 0.8);
+        }
+        
+        .render-old-feather .led-strip {
+            position: absolute;
+            top: 58%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 104px;
+            height: 14px;
+            border-radius: 50% / 100%;
+            background: linear-gradient(90deg, #ffd166 0%, #00d2ff 28%, #00ff88 52%, #ffb703 76%, #ff3b30 100%);
+            box-shadow: 0 0 14px rgba(0, 255, 136, 0.55), inset 0 0 4px rgba(255, 255, 255, 0.8);
+            animation: ledPulse 3.5s ease-in-out infinite;
+        }
+        
+        /* 2. bioQuad: Large black circle, gold Flower of Life, multi-zone glow */
+        .render-quad {
+            width: 146px;
+            height: 146px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 32% 68%, rgba(255, 45, 45, 0.85) 0%, transparent 42%),
+                        radial-gradient(circle at 32% 32%, rgba(0, 180, 255, 0.7) 0%, transparent 40%),
+                        radial-gradient(circle at 68% 50%, rgba(255, 180, 50, 0.35) 0%, transparent 45%),
+                        #16171a;
+            border: 4px solid #232529;
+            box-shadow: 0 12px 26px rgba(0, 0, 0, 0.75), inset 0 0 12px rgba(0, 0, 0, 0.85);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .render-quad svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        
+        /* 3. bioMono: Smaller black puck, 6-petal Seed of Life, vivid RGB segments */
+        .render-mono {
+            width: 104px;
+            height: 104px;
+            border-radius: 50%;
+            background: conic-gradient(
+                from 0deg,
+                #00f5d4 0deg 60deg,
+                #00bbf9 60deg 120deg,
+                #3a86ff 120deg 180deg,
+                #ff006e 180deg 240deg,
+                #fb5607 240deg 300deg,
+                #38ef7d 300deg 360deg
+            );
+            border: 4px solid #1e2024;
+            box-shadow: 0 10px 22px rgba(0, 0, 0, 0.75), 0 0 18px rgba(0, 210, 255, 0.25);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .render-mono svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9));
+        }
+        
+        /* 4. newKit: Dark indigo cylinder with backlit e4p SVG logo */
+        .render-new-kit {
+            width: 136px;
+            height: 136px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #242b52, #101326 80%);
+            border: 3px solid #2b3363;
+            box-shadow: 0 12px 26px rgba(0, 0, 0, 0.8), 0 0 20px rgba(154, 223, 253, 0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        
+        .render-new-kit .logo-glow {
+            width: 78px;
+            height: 78px;
+            background: linear-gradient(135deg, #00d2ff 0%, #9b5de5 50%, #ff007f 100%);
+            -webkit-mask: url('/images/eforp_logo_003.svg') no-repeat center / contain;
+            mask: url('/images/eforp_logo_003.svg') no-repeat center / contain;
+            filter: drop-shadow(0 0 10px rgba(0, 210, 255, 0.8));
+            animation: ledPulse 4s ease-in-out infinite;
+        }
+        
+        /* 5. quadAlpha: Vertical blue rectangle, 4 orange LEDs, 1 red/blue status LED, flex button */
+        .render-quad-alpha {
+            width: 88px;
+            height: 146px;
+            background: linear-gradient(145deg, #2b65b8, #1c4480);
+            border: 1px solid #4a84d6;
+            border-radius: 10px;
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.7), inset 0 1px 2px rgba(255, 255, 255, 0.25);
+            position: relative;
+        }
+        
+        .render-quad-alpha .orange-leds {
+            position: absolute;
+            left: 24px;
+            top: 20px;
+            bottom: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        
+        .render-quad-alpha .led-orange {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff8c00;
+            box-shadow: 0 0 8px #ff6a00, inset 0 0 2px #fff;
+        }
+        
+        .render-quad-alpha .led-status {
+            position: absolute;
+            right: 18px;
+            top: 52px;
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ff2a55 45%, #00b4ff 55%);
+            box-shadow: 0 0 10px rgba(255, 42, 85, 0.85), 0 0 10px rgba(0, 180, 255, 0.85);
+        }
+        
+        .render-quad-alpha .flex-btn {
+            position: absolute;
+            right: 14px;
+            bottom: 18px;
+            width: 22px;
+            height: 22px;
+            border: 2px solid rgba(0, 0, 0, 0.45);
+            border-right-color: transparent;
+            border-radius: 50%;
+        }
+        
+        @keyframes ledPulse {
+            0%, 100% { opacity: 0.9; transform: translate(-50%, -50%) scale(1); }
+            50% { opacity: 1; transform: translate(-50%, -50%) scale(1.03); }
+        }
+        
+        .render-new-kit .logo-glow {
+            animation-name: logoPulse;
+        }
+        
+        @keyframes logoPulse {
+            0%, 100% { opacity: 0.88; filter: drop-shadow(0 0 8px rgba(0, 210, 255, 0.7)); }
+            50% { opacity: 1; filter: drop-shadow(0 0 14px rgba(255, 0, 127, 0.85)); }
+        }
+        
     </style>
 </head>
 <body>
@@ -141,10 +328,15 @@
                 <!-- Device 1 -->
                 <section class="device-card">
                     <div>
-                        <img src="/images/firmware/device-1.webp" alt="Biodata Device 1 Render">
-                        <h2>Biodata Single</h2>
-                        <div class="device-meta">ESP32-S3 • v1.0.0</div>
-                        <p>Single-channel biodata sonification kit with BLE/USB MIDI output.</p>
+                        <div class="device-stage" aria-label="Old Feather Kit render">
+                            <div class="render-old-feather">
+                                <div class="knob"></div>
+                                <div class="led-strip"></div>
+                            </div>
+                        </div>
+                        <h2>Old Feather Kit</h2>
+                        <div class="device-meta">ESP32-S3 • v2.0.0</div>
+                        <p>Biodata sonification kit with BLE/USB MIDI output.</p>
                     </div>
                     <div class="device-actions">
                         <esp-web-install-button manifest="/firmware/device-1.json">
@@ -158,9 +350,30 @@
                 <!-- Device 2 -->
                 <section class="device-card">
                     <div>
-                        <img src="/images/firmware/device-2.webp" alt="Biodata Device 2 Render">
+                        <div class="device-stage" aria-label="Biodata Quad render">
+                            <div class="render-quad">
+                                <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                                    <defs>
+                                        <clipPath id="quadClip"><circle cx="50" cy="50" r="46"/></clipPath>
+                                    </defs>
+                                    <g clip-path="url(#quadClip)" fill="none" stroke="#d4af6a" stroke-width="1.35">
+                                        <circle cx="50" cy="50" r="18"/>
+                                        <circle cx="50" cy="32" r="18"/><circle cx="50" cy="68" r="18"/>
+                                        <circle cx="65.6" cy="41" r="18"/><circle cx="65.6" cy="59" r="18"/>
+                                        <circle cx="34.4" cy="41" r="18"/><circle cx="34.4" cy="59" r="18"/>
+                                        <circle cx="50" cy="14" r="18"/><circle cx="50" cy="86" r="18"/>
+                                        <circle cx="81.2" cy="50" r="18"/><circle cx="18.8" cy="50" r="18"/>
+                                        <circle cx="65.6" cy="23" r="18"/><circle cx="34.4" cy="23" r="18"/>
+                                        <circle cx="65.6" cy="77" r="18"/><circle cx="34.4" cy="77" r="18"/>
+                                        <circle cx="81.2" cy="32" r="18"/><circle cx="81.2" cy="68" r="18"/>
+                                        <circle cx="18.8" cy="32" r="18"/><circle cx="18.8" cy="68" r="18"/>
+                                    </g>
+                                    <circle cx="50" cy="50" r="46" fill="none" stroke="#d4af6a" stroke-width="2"/>
+                                </svg>
+                            </div>
+                        </div>
                         <h2>Biodata Quad</h2>
-                        <div class="device-meta">ESP32-S3 • v1.0.0</div>
+                        <div class="device-meta">ESP32-S3 • v2.0.0</div>
                         <p>Four-channel biodata sonification hub with multi-plant MIDI and telemetry.</p>
                     </div>
                     <div class="device-actions">
@@ -175,10 +388,28 @@
                 <!-- Device 3 -->
                 <section class="device-card">
                     <div>
-                        <img src="/images/firmware/device-3.webp" alt="Biodata Device 3 Render">
-                        <h2>Device 3 Name</h2>
-                        <div class="device-meta">ESP32-S3 • v1.0.0</div>
-                        <p>Short description of device 3 hardware and firmware features.</p>
+                        <div class="device-stage" aria-label="Biodata Mono render">
+                            <div class="render-mono">
+                                <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+                                    <defs>
+                                        <clipPath id="monoClip"><circle cx="50" cy="50" r="46"/></clipPath>
+                                    </defs>
+                                    <g clip-path="url(#monoClip)" fill="none" stroke="#d4af6a" stroke-width="2.2">
+                                        <circle cx="50" cy="50" r="46" fill="rgba(15,16,20,0.35)"/>
+                                        <circle cx="50" cy="4" r="46"/>
+                                        <circle cx="50" cy="96" r="46"/>
+                                        <circle cx="90" cy="27" r="46"/>
+                                        <circle cx="90" cy="73" r="46"/>
+                                        <circle cx="10" cy="27" r="46"/>
+                                        <circle cx="10" cy="73" r="46"/>
+                                    </g>
+                                    <circle cx="50" cy="50" r="46" fill="none" stroke="#d4af6a" stroke-width="2.5"/>
+                                </svg>
+                            </div>
+                        </div>
+                        <h2>Biodata Mono</h2>
+                        <div class="device-meta">ESP32-S3 • v2.0.0</div>
+                        <p>Mini prototype biodata device</p>
                     </div>
                     <div class="device-actions">
                         <esp-web-install-button manifest="/firmware/device-3.json">
@@ -192,10 +423,21 @@
                 <!-- Device 4 -->
                 <section class="device-card">
                     <div>
-                        <img src="/images/firmware/device-4.webp" alt="Biodata Device 4 Render">
-                        <h2>Device 4 Name</h2>
-                        <div class="device-meta">ESP32-S3 • v1.0.0</div>
-                        <p>Short description of device 4 hardware and firmware features.</p>
+                        <div class="device-stage" aria-label="Biodata Quad Alpha render">
+                            <div class="render-quad-alpha">
+                                <div class="orange-leds">
+                                    <span class="led-orange"></span>
+                                    <span class="led-orange"></span>
+                                    <span class="led-orange"></span>
+                                    <span class="led-orange"></span>
+                                </div>
+                                <div class="led-status"></div>
+                                <div class="flex-btn"></div>
+                            </div>
+                        </div>
+                        <h2>Biodata Quad Alpha</h2>
+                        <div class="device-meta">ESP32-S3 • v2.0.0</div>
+                        <p>Alpha version of a four channel biodata device</p>
                     </div>
                     <div class="device-actions">
                         <esp-web-install-button manifest="/firmware/device-4.json">
